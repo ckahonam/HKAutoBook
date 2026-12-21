@@ -56,8 +56,8 @@ object DefaultWhitelistApps {
         WhitelistApp("com.cncbinternational.inmotion", "信銀國際 inMotion", WhitelistGroup.BANK),
         WhitelistApp("com.zhongan.bank", "ZA Bank", WhitelistGroup.BANK),
         WhitelistApp("com.mox.app", "Mox Bank", WhitelistGroup.BANK),
-        WhitelistApp("com.primecredit.wewa", "安信 WeWa / EarnMORE", WhitelistGroup.BANK),
-        WhitelistApp("com.dbs.hk.dbsdigibank", "DBS digibank HK", WhitelistGroup.BANK)
+        WhitelistApp("com.primecredit.projectPCL", "安信 OmyCard", WhitelistGroup.BANK),
+        WhitelistApp("com.compass.rewards", "DBS Card+ HK", WhitelistGroup.BANK)
     )
 
     val DEFAULT_ENABLED_PACKAGES: Set<String> = ALL.map { it.packageName }.toSet()

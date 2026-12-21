@@ -200,7 +200,7 @@ object HongKongBankRules {
             }
         ),
 
-        // 6. HSBC / BOCHK / Hang Seng / SC / Citi / ZA / Mox / DBS / AEON / inMotion / WeWa / Octopus
+        // 6. HSBC / BOCHK / Hang Seng / SC / Citi / ZA / Mox / DBS Card+ HK / AEON / inMotion / OmyCard / Octopus
         BankRule(
             name = "HK Banks & Octopus",
             packageNames = setOf(
@@ -215,8 +215,8 @@ object HongKongBankRules {
                 "com.cncbinternational.inmotion",
                 "com.zhongan.bank",
                 "com.mox.app",
-                "com.primecredit.wewa",
-                "com.dbs.hk.dbsdigibank",
+                "com.primecredit.projectPCL",
+                "com.compass.rewards",
                 "com.octopuscards.nfc_reader"
             ),
             matcher = { title, text, appName ->
