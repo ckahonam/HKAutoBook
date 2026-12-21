@@ -1,0 +1,241 @@
+package com.example.hkautobook.parser.rules
+
+import com.example.hkautobook.data.local.TransactionEntity
+import com.example.hkautobook.parser.ParsedTransaction
+import java.util.Locale
+
+data class ExtractedAmount(
+    val currency: String,
+    val amount: Double,
+    val rawMatch: String,
+    val startIndex: Int,
+    val endIndex: Int
+)
+
+/**
+ * 通用金額、幣別（含雙幣折算優先規則）、收支方向、商戶及分類回退解析器。
+ */
+object GenericAmountParser {
+
+    // 依明確度排序，避免 HK$100.00 被重複匹配為 $100.00
+    private val CURRENCY_PATTERNS: List<Pair<String, Regex>> = listOf(
+        "HKD" to Regex("""(?i)(?:HKD|HK\$|港幣|港元)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*元?"""),
+        "HKD" to Regex("""(?i)([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(?:HKD|港幣|港元)"""),
+        "CNY" to Regex("""(?i)(?:CNY|RMB|人民幣|人民币|￥|¥)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*元?"""),
+        "CNY" to Regex("""(?i)([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(?:CNY|RMB|人民幣|人民币)"""),
+        "JPY" to Regex("""(?i)(?:JPY|JP¥|日圓|日元|円)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(?:圓|円)?"""),
+        "JPY" to Regex("""(?i)([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(?:JPY|日圓|日元|円)"""),
+        "MOP" to Regex("""(?i)(?:MOP|MOP\$|澳門幣|澳門元)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*元?"""),
+        "MOP" to Regex("""(?i)([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(?:MOP|澳門幣|澳門元)"""),
+        "USD" to Regex("""(?i)(?:USD|US\$|美元|美金)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)"""),
+        "USD" to Regex("""(?i)([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(?:USD|美元|美金)"""),
+        "GBP" to Regex("""(?i)(?:GBP|£|英鎊)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)"""),
+        "EUR" to Regex("""(?i)(?:EUR|€|歐元)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)"""),
+        "TWD" to Regex("""(?i)(?:TWD|NT\$|新台幣|台幣)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*元?"""),
+        "HKD" to Regex("""(?<![A-Za-z¥￥])\$([0-9][0-9,]*(?:\.[0-9]{1,2})?)""")
+    )
+
+    private val INCOME_KEYWORDS = listOf(
+        "退款", "已退款", "退回", "已收到", "收到", "存入", "已存入",
+        "已收款", "收款成功", "轉入", "入帳", "入賬", "回贈",
+        "refund", "refunded", "received", "credited", "deposit", "cashback"
+    )
+
+    private val EXPENSE_KEYWORDS = listOf(
+        "消費", "付款", "扣帳", "扣賬", "已支付", "支付成功", "轉出", "轉帳", "轉賬",
+        "增值", "自動增值", "交易成功", "授權", "簽賬", "簽帳", "過數", "支出", "繳費",
+        "purchase", "paid", "payment", "spent", "charged", "debited", "top-up", "top up", "transaction"
+    )
+
+    // 用於在「折合/約/≈」後方提示 HKD 金額，或作為多金額判斷輔助
+    private val BALANCE_PREFIX_REGEX = Regex("""(?:可用餘額|帳戶餘額|賬戶餘額|結餘|餘額|剩餘|balance|available)\s*[:：為是]?\s*$""", RegexOption.IGNORE_CASE)
+
+    fun extractAmounts(text: String): List<ExtractedAmount> {
+        val matches = mutableListOf<ExtractedAmount>()
+        val occupied = BooleanArray(text.length)
+
+        for ((currency, regex) in CURRENCY_PATTERNS) {
+            for (result in regex.findAll(text)) {
+                val range = result.range
+                if (range.any { idx -> idx in occupied.indices && occupied[idx] }) {
+                    continue
+                }
+                val numStr = result.groupValues.getOrNull(1)?.replace(",", "") ?: continue
+                val amount = numStr.toDoubleOrNull() ?: continue
+                if (amount <= 0.0) continue
+
+                // 排除緊接在「餘額/結餘」後面的金額，避免把戶口餘額誤判為消費金額
+                val prefixStart = maxOf(0, range.first - 16)
+                val prefix = text.substring(prefixStart, range.first)
+                if (BALANCE_PREFIX_REGEX.containsMatchIn(prefix)) {
+                    for (idx in range) {
+                        if (idx in occupied.indices) occupied[idx] = true
+                    }
+                    continue
+                }
+
+                for (idx in range) {
+                    if (idx in occupied.indices) occupied[idx] = true
+                }
+                matches.add(
+                    ExtractedAmount(
+                        currency = currency,
+                        amount = amount,
+                        rawMatch = result.value.trim(),
+                        startIndex = range.first,
+                        endIndex = range.last
+                    )
+                )
+            }
+        }
+        return matches.sortedBy { it.startIndex }
+    }
+
+    /**
+     * 雙幣折算優先規則：
+     * - 若同時存在 HKD 與外幣（如 CNY / JPY / USD / MOP），優先採用 HKD 折算金額，
+     *   並於 note 記錄 `原幣：CNY 100.00`
+     * - 若僅有外幣，如實記錄該外幣與金額
+     */
+    fun selectPrimaryAndNote(amounts: List<ExtractedAmount>): Triple<Double, String, String>? {
+        if (amounts.isEmpty()) return null
+
+        val hkdAmounts = amounts.filter { it.currency == "HKD" }
+        val foreignAmounts = amounts.filter { it.currency != "HKD" }
+
+        return if (hkdAmounts.isNotEmpty() && foreignAmounts.isNotEmpty()) {
+            val hkd = hkdAmounts.last()
+            val foreign = foreignAmounts.first()
+            val note = "原幣：${foreign.currency} ${formatAmountForNote(foreign.amount)}"
+            Triple(hkd.amount, "HKD", note)
+        } else {
+            val primary = amounts.first()
+            Triple(primary.amount, primary.currency, "")
+        }
+    }
+
+    fun detectType(text: String): String {
+        val lower = text.lowercase(Locale.ENGLISH)
+        // 先判斷收入/退款關鍵字，避免「退款交易成功」被誤判為支出
+        if (INCOME_KEYWORDS.any { keyword -> lower.contains(keyword.lowercase(Locale.ENGLISH)) }) {
+            // 特殊排除：「未能收到」或「付款成功，收到商戶確認」之類的交易
+            if (lower.contains("交易成功") && (lower.contains("消費") || lower.contains("付款") || lower.contains("支付") || lower.contains("扣帳"))) {
+                return TransactionEntity.TYPE_EXPENSE
+            }
+            if (lower.contains("已支付") || lower.contains("付款成功") || lower.contains("扣帳")) {
+                return TransactionEntity.TYPE_EXPENSE
+            }
+            return TransactionEntity.TYPE_INCOME
+        }
+        if (EXPENSE_KEYWORDS.any { keyword -> lower.contains(keyword.lowercase(Locale.ENGLISH)) }) {
+            return TransactionEntity.TYPE_EXPENSE
+        }
+        return TransactionEntity.TYPE_EXPENSE
+    }
+
+    fun extractMerchant(title: String, text: String, defaultAppName: String): String {
+        val combined = "$title\n$text"
+        val merchantPatterns = listOf(
+            Regex("""(?:商戶名稱?|商店|商家|收款方|收款人)\s*[:：]\s*([^\n,，。；;（(]{1,40})"""),
+            Regex("""(?:於|在)\s*([^\n,，。；;]{1,30}?)\s*(?:消費|付款|支付|簽賬|簽帳|刷卡|交易|扣帳|已支付)"""),
+            Regex("""(?:向|給|轉帳給|轉賬給|支付給)\s*([^\n,，。；;]{1,30}?)\s*(?:支付|付款|轉帳|轉賬|過數|HKD|HK\$|CNY|RMB|人民幣|￥|¥|\$)"""),
+            Regex("""(?i)\bat\s+([A-Za-z0-9&'.\- ]{2,35}?)(?:\s+(?:on|for|with|was|has)|[.,;\n]|$)"""),
+            Regex("""(?i)\bto\s+([A-Za-z0-9&'.\- ]{2,35}?)(?:\s+(?:on|for|via|with)|[.,;\n]|$)""")
+        )
+
+        for (pattern in merchantPatterns) {
+            val match = pattern.find(combined)
+            val candidate = match?.groupValues?.getOrNull(1)?.trim()
+                ?.trim(':', '：', ' ', '-', '—', '"', '「', '」')
+            if (!candidate.isNullOrBlank() && candidate.length in 1..40) {
+                return candidate
+            }
+        }
+
+        // 若標題本身簡潔且非純銀行名稱，可作為參考，否則回傳來源名稱
+        val cleanTitle = title.trim()
+        if (cleanTitle.isNotBlank() &&
+            cleanTitle.length <= 24 &&
+            !cleanTitle.equals(defaultAppName, ignoreCase = true) &&
+            !cleanTitle.contains("交易通知") &&
+            !cleanTitle.contains("付款通知") &&
+            !cleanTitle.contains("消費提示")
+        ) {
+            return cleanTitle
+        }
+
+        return "$defaultAppName 消費"
+    }
+
+    fun guessCategory(merchant: String, text: String): String {
+        val haystack = "$merchant $text".lowercase(Locale.ENGLISH)
+        return when {
+            DINING_KEYWORDS.any { haystack.contains(it) } -> TransactionEntity.CATEGORY_DINING
+            TRANSPORT_KEYWORDS.any { haystack.contains(it) } -> TransactionEntity.CATEGORY_TRANSPORT
+            DAILY_KEYWORDS.any { haystack.contains(it) } -> TransactionEntity.CATEGORY_DAILY
+            ENTERTAINMENT_KEYWORDS.any { haystack.contains(it) } -> TransactionEntity.CATEGORY_ENTERTAINMENT
+            SHOPPING_KEYWORDS.any { haystack.contains(it) } -> TransactionEntity.CATEGORY_SHOPPING
+            else -> TransactionEntity.CATEGORY_OTHER
+        }
+    }
+
+    fun parse(
+        title: String,
+        text: String,
+        defaultAppName: String,
+        ruleName: String = "Generic"
+    ): ParsedTransaction? {
+        val combined = listOf(title, text).filter { it.isNotBlank() }.joinToString(" ")
+        val amounts = extractAmounts(combined)
+        val (primaryAmount, primaryCurrency, note) = selectPrimaryAndNote(amounts) ?: return null
+        val type = detectType(combined)
+        val merchant = extractMerchant(title, text, defaultAppName)
+        val category = guessCategory(merchant, combined)
+
+        return ParsedTransaction(
+            amount = primaryAmount,
+            currency = primaryCurrency,
+            type = type,
+            merchant = merchant,
+            category = category,
+            note = note,
+            ruleName = ruleName
+        )
+    }
+
+    fun formatAmountForNote(amount: Double): String {
+        return String.format(Locale.US, "%.2f", amount)
+    }
+
+    private val DINING_KEYWORDS = listOf(
+        "mcdonald", "麥當勞", "starbucks", "星巴克", "大家樂", "大快活", "美心", "譚仔",
+        "壽司郎", "sushiro", "kfc", "肯德基", "吉野家", "太興", "茶餐廳", "冰室", "咖啡",
+        "coffee", "cafe", "茶記", "拉麵", "火鍋", "foodpanda", "deliveroo", "keeta",
+        "restaurant", "bistro", "bakery", "美團", "喜茶", "瑞幸", "茶飲", "飲品", "餐飲", "食肆"
+    )
+
+    private val TRANSPORT_KEYWORDS = listOf(
+        "mtr", "港鐵", "八達通", "octopus", "kmb", "九巴", "城巴", "citybus", "uber",
+        "taxi", "的士", "小巴", "渡輪", "天星", "高鐵", "12306", "滴滴", "didi",
+        "停車場", "parking", "油站", "shell", "caltex", "esso", "sinopec", "隧道", "易通行", "hketoll"
+    )
+
+    private val DAILY_KEYWORDS = listOf(
+        "7-eleven", "7-11", "circle k", "ok便利店", "百佳", "parknshop", "惠康", "wellcome",
+        "donki", "萬寧", "mannings", "屈臣氏", "watsons", "aeon", "一田", "yata",
+        "city'super", "sasa", "莎莎", "ikea", "日本城", "supermarket", "超市", "便利店", "藥房"
+    )
+
+    private val ENTERTAINMENT_KEYWORDS = listOf(
+        "netflix", "spotify", "youtube", "disney", "apple.com/bill", "google play",
+        "steam", "playstation", "nintendo", "戲院", "cinema", "mcl", "broadway", "百老匯",
+        "emperor cinema", "ktv", "唱k", "演唱會", "ticket", "遊戲", "game"
+    )
+
+    private val SHOPPING_KEYWORDS = listOf(
+        "uniqlo", "zara", "h&m", "gu ", "muji", "無印", "decathlon", "hktvmall",
+        "taobao", "淘寶", "天貓", "jd.com", "京東", "拼多多", "amazon", "apple store",
+        "fortress", "豐澤", "百老匯電器", "sogo", "崇光", "lane crawford", "連卡佛",
+        "log-on", "誠品", "eshop", "mall", "shop", "百貨", "服裝"
+    )
+}

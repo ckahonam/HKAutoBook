@@ -1,0 +1,162 @@
+package com.example.hkautobook
+
+import com.example.hkautobook.data.local.TransactionEntity
+import com.example.hkautobook.parser.DefaultTransactionParser
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class HongKongBankRulesTest {
+
+    private val parser = DefaultTransactionParser()
+
+    @Test
+    fun `unionpay dual currency prioritizes HKD and records original CNY in note`() {
+        val result = parser.parse(
+            packageName = "com.unionpay",
+            title = "交易成功提醒",
+            text = "商戶：喜茶（深圳灣）消費人民幣 100.00 元（折合港幣 HK$108.50）"
+        )
+        assertNotNull(result)
+        assertEquals(108.50, result!!.amount, 0.001)
+        assertEquals("HKD", result.currency)
+        assertEquals(TransactionEntity.TYPE_EXPENSE, result.type)
+        assertEquals("原幣：CNY 100.00", result.note)
+    }
+
+    @Test
+    fun `unionpay foreign currency only preserves CNY amount`() {
+        val result = parser.parse(
+            packageName = "com.unionpay",
+            title = "掃碼付款成功",
+            text = "商戶：美團外賣，已支付 RMB 68.50"
+        )
+        assertNotNull(result)
+        assertEquals(68.50, result!!.amount, 0.001)
+        assertEquals("CNY", result.currency)
+        assertEquals(TransactionEntity.TYPE_EXPENSE, result.type)
+        assertEquals("", result.note)
+    }
+
+    @Test
+    fun `jpy amount with comma is parsed correctly`() {
+        val result = parser.parse(
+            packageName = "hk.com.hsbc.hsbchk",
+            title = "HSBC 信用卡簽賬",
+            text = "您已於 Don Quijote 消費 JPY 1,200"
+        )
+        assertNotNull(result)
+        assertEquals(1200.0, result!!.amount, 0.001)
+        assertEquals("JPY", result.currency)
+    }
+
+    @Test
+    fun `samsung wallet dash merchant format parses properly`() {
+        val result = parser.parse(
+            packageName = "com.samsung.android.spay",
+            title = "付款通知",
+            text = "HK$45.00 - 麥當勞 交易成功 (Visa ••1234)"
+        )
+        assertNotNull(result)
+        assertEquals(45.00, result!!.amount, 0.001)
+        assertEquals("HKD", result.currency)
+        assertEquals(TransactionEntity.CATEGORY_DINING, result.category)
+        assertEquals(TransactionEntity.TYPE_EXPENSE, result.type)
+    }
+
+    @Test
+    fun `google wallet uses title as merchant when present`() {
+        val result = parser.parse(
+            packageName = "com.google.android.apps.walletnfcrel",
+            title = "Starbucks",
+            text = "HK$42.00 with Visa •••• 1234"
+        )
+        assertNotNull(result)
+        assertEquals("Starbucks", result!!.merchant)
+        assertEquals(42.0, result.amount, 0.001)
+        assertEquals("HKD", result.currency)
+    }
+
+    @Test
+    fun `payme incoming transfer is marked as INCOME`() {
+        val result = parser.parse(
+            packageName = "hk.com.hsbc.paymefromhsbc",
+            title = "PayMe",
+            text = "陳大文 已支付給你 HK$120.00"
+        )
+        assertNotNull(result)
+        assertEquals(120.0, result!!.amount, 0.001)
+        assertEquals("HKD", result.currency)
+        assertEquals(TransactionEntity.TYPE_INCOME, result.type)
+    }
+
+    @Test
+    fun `refund notification with transaction success is still INCOME`() {
+        val result = parser.parse(
+            packageName = "hk.com.hsbc.hsbchk",
+            title = "退款交易成功",
+            text = "您收到商戶退款 HK$250.00"
+        )
+        assertNotNull(result)
+        assertEquals(250.0, result!!.amount, 0.001)
+        assertEquals(TransactionEntity.TYPE_INCOME, result.type)
+    }
+
+    @Test
+    fun `balance amount is ignored when transaction amount exists`() {
+        val result = parser.parse(
+            packageName = "com.bochk.com",
+            title = "扣帳通知",
+            text = "已消費HK$50.00，可用餘額HK$1,200.00"
+        )
+        assertNotNull(result)
+        assertEquals(50.0, result!!.amount, 0.001)
+        assertEquals("HKD", result.currency)
+    }
+
+    @Test
+    fun `otp verification code notification is filtered out`() {
+        val result = parser.parse(
+            packageName = "hk.com.hsbc.hsbchk",
+            title = "一次性密碼",
+            text = "您的 OTP 驗證碼為 482910，用於 HK$500.00 網上交易，請勿告知他人。"
+        )
+        assertNull(result)
+    }
+
+    @Test
+    fun `login alert and promo notifications are filtered out`() {
+        assertNull(
+            parser.parse(
+                packageName = "hk.com.hsbc.hsbchk",
+                title = "登入提示",
+                text = "您剛於新裝置成功登入 HSBC Mobile Banking。"
+            )
+        )
+        assertNull(
+            parser.parse(
+                packageName = "com.zhongan.bank",
+                title = "限時優惠",
+                text = "立即登記消費抽獎贏取高達 HK$1,000 獎賞！"
+            )
+        )
+        assertNull(
+            parser.parse(
+                packageName = "com.bochk.com",
+                title = "餘額查詢",
+                text = "您目前的帳戶餘額查詢結果為 HK$5,000.00"
+            )
+        )
+    }
+
+    @Test
+    fun `wechat personal chat containing dollar amount is ignored`() {
+        val result = parser.parse(
+            packageName = "com.tencent.mm",
+            title = "阿明",
+            text = "今日食飯夹 HK$150 好唔好？"
+        )
+        assertNull(result)
+    }
+}

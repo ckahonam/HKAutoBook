@@ -1,0 +1,477 @@
+package com.example.hkautobook.ui.screens
+
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Smartphone
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.hkautobook.data.preferences.DefaultWhitelistApps
+import com.example.hkautobook.data.preferences.WhitelistGroup
+import com.example.hkautobook.ui.PermissionStatus
+import com.example.hkautobook.ui.theme.IncomeGreen
+import com.example.hkautobook.ui.theme.IncomeGreenDark
+import com.example.hkautobook.ui.theme.WarningAmber
+import com.example.hkautobook.ui.theme.WarningAmberDark
+import com.example.hkautobook.util.PermissionUtils
+
+@Composable
+fun SettingsScreen(
+    permissionStatus: PermissionStatus,
+    isListeningEnabled: Boolean,
+    isKeepAliveEnabled: Boolean,
+    enabledPackages: Set<String>,
+    onToggleListening: (Boolean) -> Unit,
+    onToggleKeepAlive: (Boolean) -> Unit,
+    onTogglePackage: (String, Boolean) -> Unit,
+    onResetWhitelist: () -> Unit,
+    onExportCsvClick: () -> Unit,
+    onClearAllData: () -> Unit,
+    onRefreshPermissions: () -> Unit
+) {
+    val context = LocalContext.current
+    var showClearDialog by remember { mutableStateOf(false) }
+
+    val postNotificationLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        onRefreshPermissions()
+        if (granted) {
+            onToggleKeepAlive(true)
+        }
+    }
+
+    if (showClearDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearDialog = false },
+            title = { Text("確定清空所有資料？") },
+            text = { Text("此操作會永久刪除手機本地的所有記帳紀錄與原始通知日誌，無法復原。建議先匯出 CSV 備份。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showClearDialog = false
+                        onClearAllData()
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    )
+                ) {
+                    Text("確定清空")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearDialog = false }) {
+                    Text("取消")
+                }
+            }
+        )
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Text(
+                text = "設定與保活",
+                style = MaterialTheme.typography.headlineMedium
+            )
+        }
+
+        // 私隱承諾卡
+        item {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.primaryContainer
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Lock,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = "物理斷網 · 100% 本地私隱",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Text(
+                            text = "本 App 無宣告 INTERNET 權限，所有財務資料與通知只儲存於本機 Room 資料庫，絕不上傳雲端。",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                        )
+                    }
+                }
+            }
+        }
+
+        // 權限與 Samsung 防殺檢查狀態
+        item {
+            SectionCard(title = "權限與保活檢查", icon = Icons.Rounded.Security) {
+                PermissionCheckRow(
+                    title = "通知讀取權限",
+                    subtitle = "攔截已授權的銀行與支付通知",
+                    granted = permissionStatus.notificationListenerGranted,
+                    actionText = "前往開啟",
+                    onAction = { PermissionUtils.openNotificationListenerSettings(context) }
+                )
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                PermissionCheckRow(
+                    title = "忽略電池最佳化",
+                    subtitle = "建議設為「不受限制 (Unrestricted)」防殺後台",
+                    granted = permissionStatus.batteryOptimizationIgnored,
+                    actionText = "前往設定",
+                    onAction = { PermissionUtils.requestIgnoreBatteryOptimizations(context) }
+                )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                    PermissionCheckRow(
+                        title = "顯示通知權限",
+                        subtitle = "用於顯示低干擾的前台保活常駐通知",
+                        granted = permissionStatus.postNotificationsGranted,
+                        actionText = "立即授權",
+                        onAction = {
+                            postNotificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    )
+                }
+            }
+        }
+
+        // 核心開關
+        item {
+            SectionCard(title = "服務開關", icon = Icons.Rounded.NotificationsActive) {
+                SwitchRow(
+                    title = "自動記帳監聽總開關",
+                    subtitle = "關閉後暫停處理新通知（可隨時重新開啟）",
+                    checked = isListeningEnabled,
+                    onCheckedChange = onToggleListening
+                )
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                SwitchRow(
+                    title = "前景保活通知 (防殺後台)",
+                    subtitle = "顯示低干擾「自動記帳守護中」常駐通知，大幅降低 Samsung 殺後台機率",
+                    checked = isKeepAliveEnabled,
+                    onCheckedChange = { enable ->
+                        if (enable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !permissionStatus.postNotificationsGranted) {
+                            postNotificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            onToggleKeepAlive(enable)
+                        }
+                    }
+                )
+            }
+        }
+
+        // Samsung 防殺與 Samsung Wallet 指引
+        item {
+            SectionCard(title = "Samsung One UI 防殺與錢包設定指引", icon = Icons.Rounded.Smartphone) {
+                GuideStep(
+                    step = "1",
+                    title = "鎖定「保持開啟 (Keep open)」",
+                    desc = "打開「最近使用程式」→ 長按本 App 圖示 → 點選「保持開啟」。"
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                GuideStep(
+                    step = "2",
+                    title = "加入「永不休眠的應用程式」",
+                    desc = "系統「設定」→「裝置維護／電池」→「背景使用限制」→「永不休眠的應用程式」→ 加入本 App。"
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                GuideStep(
+                    step = "3",
+                    title = "Samsung Wallet 通知檢查",
+                    desc = "打開 Samsung Wallet →「全部」→「設定」→「通知」，確保「一般」及「付款」通知已開啟。"
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { PermissionUtils.openAppDetailsSettings(context) },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.BatteryChargingFull, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("本 App 電池")
+                    }
+                    OutlinedButton(
+                        onClick = { PermissionUtils.openSamsungWalletOrSettings(context) },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("開啟 Samsung Wallet")
+                    }
+                }
+            }
+        }
+
+        // 白名單管理
+        item {
+            SectionCard(title = "銀行 / 支付 App 白名單", icon = Icons.Rounded.CheckCircle) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "只讀取下列已啟用 App 的通知，保障個人訊息私隱。",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = onResetWhitelist) {
+                        Text("重設預設")
+                    }
+                }
+
+                WhitelistGroup.entries.forEach { group ->
+                    val apps = DefaultWhitelistApps.ALL.filter { it.group == group }
+                    Text(
+                        text = group.title,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 10.dp, bottom = 4.dp)
+                    )
+                    apps.forEach { app ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = app.displayName,
+                                    style = MaterialTheme.typography.bodyLarge
+                                )
+                                Text(
+                                    text = app.packageName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = app.packageName in enabledPackages,
+                                onCheckedChange = { checked -> onTogglePackage(app.packageName, checked) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 資料匯出與清理
+        item {
+            SectionCard(title = "資料管理", icon = Icons.Rounded.FileDownload) {
+                Button(
+                    onClick = onExportCsvClick,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.FileDownload, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("匯出 CSV 備份（Google Sheets 兼容）")
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = { showClearDialog = true },
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.DeleteForever, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("清空測試資料與日誌")
+                }
+            }
+        }
+
+        item { Spacer(modifier = Modifier.height(16.dp)) }
+    }
+}
+
+@Composable
+private fun SectionCard(
+    title: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    content: @Composable () -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 1.dp
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(bottom = 10.dp)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+private fun PermissionCheckRow(
+    title: String,
+    subtitle: String,
+    granted: Boolean,
+    actionText: String,
+    onAction: () -> Unit
+) {
+    val isDark = isSystemInDarkTheme()
+    val statusColor = if (granted) {
+        if (isDark) IncomeGreenDark else IncomeGreen
+    } else {
+        if (isDark) WarningAmberDark else WarningAmber
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = if (granted) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber,
+            contentDescription = null,
+            tint = statusColor
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text(
+                text = if (granted) "已就緒 · $subtitle" else "尚未設定 · $subtitle",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        if (granted) {
+            Text(
+                text = "已開啟",
+                style = MaterialTheme.typography.labelMedium,
+                color = statusColor
+            )
+        } else {
+            TextButton(onClick = onAction) {
+                Text(actionText)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(modifier = Modifier.width(10.dp))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun GuideStep(
+    step: String,
+    title: String,
+    desc: String
+) {
+    Row(verticalAlignment = Alignment.Top) {
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = MaterialTheme.colorScheme.primaryContainer
+        ) {
+            Text(
+                text = step,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+            )
+        }
+        Spacer(modifier = Modifier.width(10.dp))
+        Column {
+            Text(text = title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text(
+                text = desc,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}

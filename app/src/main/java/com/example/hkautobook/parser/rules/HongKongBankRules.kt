@@ -1,0 +1,227 @@
+package com.example.hkautobook.parser.rules
+
+import com.example.hkautobook.data.local.TransactionEntity
+import com.example.hkautobook.parser.ParsedTransaction
+
+data class BankRule(
+    val name: String,
+    val packageNames: Set<String>,
+    val matcher: (title: String, text: String, appName: String) -> ParsedTransaction?
+)
+
+/**
+ * 香港常見銀行、電子錢包、Samsung Wallet、Google Wallet 與雲閃付雙幣 Regex 規則集。
+ * 採用模組化陣列設計，日後新增或調整規則只需於 RULES 增刪條目。
+ */
+object HongKongBankRules {
+
+    // OTP / 宣傳 / 登入 / 純餘額查詢 排除關鍵字
+    private val STRICT_EXCLUSION_KEYWORDS = listOf(
+        "驗證碼", "验证码", "otp", "一次性密碼", "一次性密码", "動態密碼", "动态密码",
+        "verification code", "one-time password", "one time password", "security code",
+        "passcode", "sms密碼", "sms code", "授權碼",
+        "促銷", "優惠推廣", "限時優惠", "立即登記", "立即申請", "抽獎", "贏取",
+        "現金回贈高達", "低至", "迎新獎賞", "借貸", "私人貸款", "推廣活動",
+        "promo", "promotion", "welcome gift", "limited time offer", "apply now",
+        "登入提示", "成功登入", "新裝置登入", "login alert", "signed in from", "new device sign",
+        "餘額查詢", "結餘查詢", "結餘提示", "balance inquiry", "account balance alert"
+    )
+
+    // 明確交易動作（用於排除非交易純宣傳通知）
+    private val TRANSACTION_HINT_KEYWORDS = listOf(
+        "消費", "消费", "付款", "扣帳", "扣賬", "已支付", "支付", "轉出", "轉入",
+        "轉帳", "轉賬", "增值", "交易", "授權", "簽賬", "簽帳", "退款", "退回",
+        "存入", "收到", "收款", "過數", "入帳", "入賬", "繳費",
+        "paid", "payment", "purchase", "spent", "charged", "refund", "received",
+        "transfer", "debited", "credited", "top-up", "top up", "transaction", "deposit"
+    )
+
+    fun isExcludedNotification(title: String, text: String): Boolean {
+        val combined = "$title $text".lowercase()
+        if (combined.isBlank()) return true
+        if (STRICT_EXCLUSION_KEYWORDS.any { combined.contains(it.lowercase()) }) {
+            return true
+        }
+        // 若既無金額也無交易提示，略過
+        val hasTransactionHint = TRANSACTION_HINT_KEYWORDS.any { combined.contains(it.lowercase()) }
+        val hasCurrencySymbol = combined.contains("hk$") || combined.contains("hkd") ||
+            combined.contains("cny") || combined.contains("rmb") || combined.contains("人民幣") ||
+            combined.contains("jpy") || combined.contains("usd") || combined.contains("mop") ||
+            combined.contains("$") || combined.contains("¥") || combined.contains("￥")
+        return !hasTransactionHint && !hasCurrencySymbol
+    }
+
+    /**
+     * 模組化規則陣列：優先匹配特定 App 句式（如雲閃付雙幣、Samsung Wallet、Google Wallet、HSBC、AlipayHK 等）。
+     */
+    val RULES: List<BankRule> = listOf(
+        // 1. 雲閃付 UnionPay（含 CNY/HKD 雙幣折算）
+        BankRule(
+            name = "UnionPay Dual-Currency",
+            packageNames = setOf("com.unionpay"),
+            matcher = { title, text, appName ->
+                val combined = "$title $text"
+                val amounts = GenericAmountParser.extractAmounts(combined)
+                val primary = GenericAmountParser.selectPrimaryAndNote(amounts) ?: return@BankRule null
+
+                // 常見雲閃付格式：「商戶：喜茶；消費人民幣100.00元（折合港幣HK$108.50）」
+                val merchant = Regex("""(?:商戶|商户|商家|於|在)\s*[:：]?\s*([^\n，,。；;（(]{1,30}?)(?=[，,。；;（(]|消費|消费|付款|交易|$)""")
+                    .find(combined)?.groupValues?.getOrNull(1)?.trim()
+                    ?.takeIf { it.isNotBlank() && !it.contains("雲閃付") && !it.contains("云闪付") }
+                    ?: GenericAmountParser.extractMerchant(title, text, appName)
+
+                val type = GenericAmountParser.detectType(combined)
+                ParsedTransaction(
+                    amount = primary.first,
+                    currency = primary.second,
+                    type = type,
+                    merchant = merchant,
+                    category = GenericAmountParser.guessCategory(merchant, combined),
+                    note = primary.third,
+                    ruleName = "UnionPay"
+                )
+            }
+        ),
+
+        // 2. Samsung Wallet（常見格式：「HK$45.00 - 麥當勞」、「於 7-Eleven 消費 HK$18.00」）
+        BankRule(
+            name = "Samsung Wallet",
+            packageNames = setOf("com.samsung.android.spay"),
+            matcher = { title, text, appName ->
+                val combined = "$title $text"
+                val amounts = GenericAmountParser.extractAmounts(combined)
+                val primary = GenericAmountParser.selectPrimaryAndNote(amounts) ?: return@BankRule null
+
+                // 嘗試匹配 "HK$45.00 - 商戶名" 或標題為商戶名
+                val dashMerchant = Regex("""(?:HK\$|HKD|CNY|RMB|JPY|USD|MOP|\$|¥|￥)\s*[0-9,]+\.?[0-9]*\s*[-–—]\s*([^\n•·]{1,35})""")
+                    .find(combined)?.groupValues?.getOrNull(1)?.trim()
+                val merchant = dashMerchant
+                    ?: GenericAmountParser.extractMerchant(title, text, appName)
+
+                val type = GenericAmountParser.detectType(combined)
+                ParsedTransaction(
+                    amount = primary.first,
+                    currency = primary.second,
+                    type = type,
+                    merchant = merchant,
+                    category = GenericAmountParser.guessCategory(merchant, combined),
+                    note = primary.third,
+                    ruleName = "SamsungWallet"
+                )
+            }
+        ),
+
+        // 3. Google Wallet（常見格式：「HK$50.00 with Visa •••• 1234」、Title 為商戶名稱）
+        BankRule(
+            name = "Google Wallet",
+            packageNames = setOf("com.google.android.apps.walletnfcrel"),
+            matcher = { title, text, appName ->
+                val combined = "$title $text"
+                val amounts = GenericAmountParser.extractAmounts(combined)
+                val primary = GenericAmountParser.selectPrimaryAndNote(amounts) ?: return@BankRule null
+
+                val merchant = if (title.isNotBlank() &&
+                    !title.contains("Google", ignoreCase = true) &&
+                    !title.contains("Wallet", ignoreCase = true)
+                ) {
+                    title.trim()
+                } else {
+                    GenericAmountParser.extractMerchant(title, text, appName)
+                }
+
+                val type = GenericAmountParser.detectType(combined)
+                ParsedTransaction(
+                    amount = primary.first,
+                    currency = primary.second,
+                    type = type,
+                    merchant = merchant,
+                    category = GenericAmountParser.guessCategory(merchant, combined),
+                    note = primary.third,
+                    ruleName = "GoogleWallet"
+                )
+            }
+        ),
+
+        // 4. PayMe（付款 / 收款 / 轉帳）
+        BankRule(
+            name = "PayMe",
+            packageNames = setOf("hk.com.hsbc.paymefromhsbc"),
+            matcher = { title, text, appName ->
+                val combined = "$title $text"
+                val amounts = GenericAmountParser.extractAmounts(combined)
+                val primary = GenericAmountParser.selectPrimaryAndNote(amounts) ?: return@BankRule null
+
+                val lower = combined.lowercase()
+                val type = when {
+                    lower.contains("paid you") || lower.contains("sent you") ||
+                        lower.contains("收到") || lower.contains("已支付給你") ||
+                        lower.contains("支付給你") || lower.contains("付款給你") ||
+                        lower.contains("轉給了你") || lower.contains("轉給你") ||
+                        lower.contains("轉帳給你") || lower.contains("轉賬給你") ||
+                        lower.contains("過數給你") || lower.contains("退款") ->
+                        TransactionEntity.TYPE_INCOME
+                    else -> TransactionEntity.TYPE_EXPENSE
+                }
+                val merchant = Regex("""(?:你已支付|paid|向)\s*([^\nHK$]{1,30}?)\s*(?:HK\$|HKD|\$|支付|付款)""", RegexOption.IGNORE_CASE)
+                    .find(combined)?.groupValues?.getOrNull(1)?.trim()
+                    ?.takeIf { it.isNotBlank() }
+                    ?: Regex("""([^\n]{1,24}?)\s*(?:已支付給你|支付給你|付款給你|轉帳給你|轉賬給你|paid you|sent you)""", RegexOption.IGNORE_CASE)
+                        .find(combined)?.groupValues?.getOrNull(1)?.trim()
+                        ?.takeIf { it.isNotBlank() }
+                    ?: GenericAmountParser.extractMerchant(title, text, appName)
+
+                ParsedTransaction(
+                    amount = primary.first,
+                    currency = primary.second,
+                    type = type,
+                    merchant = merchant,
+                    category = GenericAmountParser.guessCategory(merchant, combined),
+                    note = primary.third,
+                    ruleName = "PayMe"
+                )
+            }
+        ),
+
+        // 5. AlipayHK & WeChat Pay HK（支援內地消費 CNY/HKD 雙幣）
+        BankRule(
+            name = "AlipayHK / WeChat Pay HK",
+            packageNames = setOf("hk.alipay.wallet", "com.tencent.mm"),
+            matcher = { title, text, appName ->
+                val combined = "$title $text"
+                val isWeChat = appName.contains("WeChat", ignoreCase = true)
+                // WeChat 同時是聊天 App：必須包含明確支付字眼，避免將聊天訊息中的金額誤判為交易
+                if (isWeChat && !listOf("微信支付", "WeChat Pay", "已支付", "已付款", "收款", "退款", "轉帳", "轉賬").any {
+                        combined.contains(it, ignoreCase = true)
+                    }
+                ) {
+                    return@BankRule null
+                }
+                GenericAmountParser.parse(title, text, appName, ruleName = if (isWeChat) "WeChatPayHK" else "AlipayHK")
+            }
+        ),
+
+        // 6. HSBC / BOCHK / Hang Seng / SC / Citi / ZA / Mox / DBS / AEON / inMotion / WeWa / Octopus
+        BankRule(
+            name = "HK Banks & Octopus",
+            packageNames = setOf(
+                "hk.com.hsbc.hsbchk",
+                "hk.com.hsbc.hsbchkrewardplus",
+                "com.bochk.com",
+                "com.bochk.app.bocpay",
+                "com.hangseng.rbmobile",
+                "com.sc.mobile.hk",
+                "hk.com.aeon.app",
+                "com.citi.citimobile",
+                "com.cncbinternational.inmotion",
+                "com.zhongan.bank",
+                "com.mox.app",
+                "com.primecredit.wewa",
+                "com.dbs.hk.dbsdigibank",
+                "com.octopuscards.nfc_reader"
+            ),
+            matcher = { title, text, appName ->
+                GenericAmountParser.parse(title, text, appName, ruleName = "HKBank")
+            }
+        )
+    )
+}

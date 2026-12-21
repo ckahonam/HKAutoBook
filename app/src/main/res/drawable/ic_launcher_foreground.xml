@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Ledger card -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M30,26h48c3.31,0 6,2.69 6,6v44c0,3.31 -2.69,6 -6,6H30c-3.31,0 -6,-2.69 -6,-6V32C24,28.69 26.69,26 30,26z" />
+    <!-- Spine -->
+    <path
+        android:fillColor="#14B8A6"
+        android:pathData="M30,26h8v56h-8c-3.31,0 -6,-2.69 -6,-6V32C24,28.69 26.69,26 30,26z" />
+    <!-- Chart bars -->
+    <path
+        android:fillColor="#0F766E"
+        android:pathData="M46,56h6v14h-6zM57,46h6v24h-6zM68,38h6v32h-6z" />
+    <!-- Top accent line -->
+    <path
+        android:fillColor="#99F6E4"
+        android:pathData="M46,35h16v3h-16z" />
+</vector>

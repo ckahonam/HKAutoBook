@@ -1,0 +1,363 @@
+package com.example.hkautobook.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.hkautobook.HKAutoBookApp
+import com.example.hkautobook.data.local.RawNotificationEntity
+import com.example.hkautobook.data.local.TransactionEntity
+import com.example.hkautobook.parser.rules.GenericAmountParser
+import com.example.hkautobook.service.BookkeepingNotificationService
+import com.example.hkautobook.service.KeepAliveService
+import com.example.hkautobook.service.NotificationProcessResult
+import com.example.hkautobook.util.DuplicateReason
+import com.example.hkautobook.util.PermissionUtils
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.YearMonth
+import java.time.ZoneId
+import java.util.Locale
+
+data class MonthlySummary(
+    val hkdExpense: Double = 0.0,
+    val hkdIncome: Double = 0.0,
+    val foreignExpenseByCurrency: Map<String, Double> = emptyMap(),
+    val foreignIncomeByCurrency: Map<String, Double> = emptyMap()
+) {
+    val hkdNet: Double get() = hkdIncome - hkdExpense
+}
+
+data class PermissionStatus(
+    val notificationListenerGranted: Boolean = false,
+    val batteryOptimizationIgnored: Boolean = false,
+    val postNotificationsGranted: Boolean = false
+)
+
+data class SimulatedSample(
+    val label: String,
+    val packageName: String,
+    val appName: String,
+    val title: String,
+    val text: String
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val app = application as HKAutoBookApp
+    private val repository = app.repository
+    private val userPreferences = app.userPreferences
+
+    private val _selectedMonth = MutableStateFlow(YearMonth.now())
+    val selectedMonth: StateFlow<YearMonth> = _selectedMonth.asStateFlow()
+
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    private val _permissionStatus = MutableStateFlow(PermissionStatus())
+    val permissionStatus: StateFlow<PermissionStatus> = _permissionStatus.asStateFlow()
+
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message.asStateFlow()
+
+    private val _lastDeleted = MutableStateFlow<TransactionEntity?>(null)
+
+    private val monthTransactions: StateFlow<List<TransactionEntity>> = _selectedMonth
+        .flatMapLatest { month ->
+            val zone = ZoneId.systemDefault()
+            val startMs = month.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            val endMs = month.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            repository.observeTransactionsBetween(startMs, endMs)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val filteredTransactions: StateFlow<List<TransactionEntity>> = combine(
+        monthTransactions,
+        _searchQuery
+    ) { list, query ->
+        val trimmed = query.trim().lowercase(Locale.ENGLISH)
+        if (trimmed.isEmpty()) {
+            list
+        } else {
+            list.filter { tx ->
+                tx.merchant.lowercase(Locale.ENGLISH).contains(trimmed) ||
+                    tx.category.lowercase(Locale.ENGLISH).contains(trimmed) ||
+                    tx.sourceApp.lowercase(Locale.ENGLISH).contains(trimmed) ||
+                    tx.note.lowercase(Locale.ENGLISH).contains(trimmed) ||
+                    tx.currency.lowercase(Locale.ENGLISH).contains(trimmed)
+            }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val monthlySummary: StateFlow<MonthlySummary> = monthTransactions
+        .combine(_selectedMonth) { list, _ ->
+            var hkdExpense = 0.0
+            var hkdIncome = 0.0
+            val foreignExpense = mutableMapOf<String, Double>()
+            val foreignIncome = mutableMapOf<String, Double>()
+
+            for (tx in list) {
+                if (tx.currency.equals("HKD", ignoreCase = true)) {
+                    if (tx.type == TransactionEntity.TYPE_EXPENSE) hkdExpense += tx.amount
+                    else hkdIncome += tx.amount
+                } else {
+                    val code = tx.currency.uppercase(Locale.ENGLISH)
+                    if (tx.type == TransactionEntity.TYPE_EXPENSE) {
+                        foreignExpense[code] = (foreignExpense[code] ?: 0.0) + tx.amount
+                    } else {
+                        foreignIncome[code] = (foreignIncome[code] ?: 0.0) + tx.amount
+                    }
+                }
+            }
+            MonthlySummary(
+                hkdExpense = hkdExpense,
+                hkdIncome = hkdIncome,
+                foreignExpenseByCurrency = foreignExpense,
+                foreignIncomeByCurrency = foreignIncome
+            )
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MonthlySummary())
+
+    val rawNotifications: StateFlow<List<RawNotificationEntity>> =
+        repository.observeRawNotifications(200)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val isListeningEnabled: StateFlow<Boolean> = userPreferences.isListeningEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    val isKeepAliveEnabled: StateFlow<Boolean> = userPreferences.isKeepAliveEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    val enabledPackages: StateFlow<Set<String>> = userPreferences.enabledPackages
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    init {
+        refreshPermissions()
+    }
+
+    fun refreshPermissions() {
+        _permissionStatus.value = PermissionStatus(
+            notificationListenerGranted = PermissionUtils.isNotificationListenerEnabled(app),
+            batteryOptimizationIgnored = PermissionUtils.isIgnoringBatteryOptimizations(app),
+            postNotificationsGranted = PermissionUtils.isPostNotificationsGranted(app)
+        )
+    }
+
+    fun previousMonth() {
+        _selectedMonth.value = _selectedMonth.value.minusMonths(1)
+    }
+
+    fun nextMonth() {
+        _selectedMonth.value = _selectedMonth.value.plusMonths(1)
+    }
+
+    fun setSearchQuery(query: String) {
+        _searchQuery.value = query
+    }
+
+    fun clearMessage() {
+        _message.value = null
+    }
+
+    fun postMessage(msg: String) {
+        _message.value = msg
+    }
+
+    fun saveTransaction(transaction: TransactionEntity) {
+        viewModelScope.launch {
+            if (transaction.id == 0L) {
+                repository.insertTransaction(transaction)
+                _message.value = "已新增記帳"
+            } else {
+                repository.updateTransaction(transaction)
+                _message.value = "已更新記帳"
+            }
+        }
+    }
+
+    fun deleteTransaction(transaction: TransactionEntity) {
+        viewModelScope.launch {
+            _lastDeleted.value = transaction
+            repository.deleteTransaction(transaction)
+        }
+    }
+
+    fun undoDelete() {
+        val deleted = _lastDeleted.value ?: return
+        _lastDeleted.value = null
+        viewModelScope.launch {
+            repository.insertTransaction(deleted.copy(id = 0))
+        }
+    }
+
+    fun clearLastDeleted() {
+        _lastDeleted.value = null
+    }
+
+    fun deleteRawLog(id: Long) {
+        viewModelScope.launch {
+            repository.deleteRawNotificationById(id)
+        }
+    }
+
+    fun buildPrefillFromRawLog(log: RawNotificationEntity): TransactionEntity {
+        val parsed = GenericAmountParser.parse(log.title, log.text, log.appName)
+        return TransactionEntity(
+            amount = parsed?.amount ?: 0.0,
+            currency = parsed?.currency ?: "HKD",
+            type = parsed?.type ?: TransactionEntity.TYPE_EXPENSE,
+            merchant = parsed?.merchant ?: log.title.ifBlank { log.appName },
+            category = parsed?.category ?: TransactionEntity.CATEGORY_OTHER,
+            sourceApp = log.appName,
+            packageName = log.packageName,
+            timestamp = log.timestamp,
+            note = parsed?.note ?: "",
+            isAutoCaptured = false
+        )
+    }
+
+    fun simulateNotification(sample: SimulatedSample) {
+        viewModelScope.launch {
+            val result = BookkeepingNotificationService.processNotification(
+                repository = repository,
+                packageName = sample.packageName,
+                appName = sample.appName,
+                title = sample.title,
+                text = sample.text,
+                timestamp = System.currentTimeMillis()
+            )
+            _message.value = when (result) {
+                is NotificationProcessResult.Saved ->
+                    "✅ 已自動記帳：${result.merchant} ${result.currency} ${String.format(Locale.US, "%.2f", result.amount)}"
+                is NotificationProcessResult.SkippedDuplicate -> {
+                    val reasonText = when (result.reason) {
+                        DuplicateReason.EXACT_HASH -> "10 分鐘內完全重複通知"
+                        DuplicateReason.CROSS_APP_MATCH -> "跨 App 同金額重複通知"
+                        DuplicateReason.NONE -> ""
+                    }
+                    "🛡️ 已攔截重複（$reasonText）"
+                }
+                is NotificationProcessResult.NotParsed ->
+                    "ℹ️ 已記錄日誌，但未解析為交易（如 OTP / 非交易通知）"
+                NotificationProcessResult.IgnoredDisabled -> "監聽已暫停"
+                NotificationProcessResult.IgnoredNotWhitelisted -> "不在白名單內"
+            }
+        }
+    }
+
+    fun toggleListening(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferences.setListeningEnabled(enabled)
+            if (!enabled) {
+                KeepAliveService.stop(app)
+            } else if (isKeepAliveEnabled.value) {
+                KeepAliveService.start(app)
+            }
+        }
+    }
+
+    fun toggleKeepAlive(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferences.setKeepAliveEnabled(enabled)
+            if (enabled) {
+                KeepAliveService.start(app)
+                _message.value = "已開啟前景保活守護通知"
+            } else {
+                KeepAliveService.stop(app)
+                _message.value = "已關閉前景保活服務"
+            }
+        }
+    }
+
+    fun togglePackage(packageName: String, enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferences.setPackageEnabled(packageName, enabled)
+        }
+    }
+
+    fun resetWhitelist() {
+        viewModelScope.launch {
+            userPreferences.resetWhitelistToDefault()
+            _message.value = "已重設預設白名單"
+        }
+    }
+
+    fun clearAllData() {
+        viewModelScope.launch {
+            repository.clearAllData()
+            _message.value = "已清空所有交易及通知日誌"
+        }
+    }
+
+    suspend fun getAllTransactionsForExport(): List<TransactionEntity> {
+        return repository.getAllTransactionsOnce()
+    }
+
+    companion object {
+        val SIMULATED_SAMPLES: List<SimulatedSample> = listOf(
+            SimulatedSample(
+                label = "Samsung Wallet 消費",
+                packageName = "com.samsung.android.spay",
+                appName = "Samsung Wallet",
+                title = "付款通知",
+                text = "HK$45.00 - 麥當勞 交易成功 (Visa ••1234)"
+            ),
+            SimulatedSample(
+                label = "HSBC 重複通知測試",
+                packageName = "hk.com.hsbc.hsbchk",
+                appName = "HSBC HK",
+                title = "HSBC 信用卡簽賬",
+                text = "您已於 麥當勞 消費 HK$45.00。"
+            ),
+            SimulatedSample(
+                label = "雲閃付雙幣 (CNY→HKD)",
+                packageName = "com.unionpay",
+                appName = "雲閃付 UnionPay",
+                title = "交易成功提醒",
+                text = "商戶：喜茶（深圳灣）消費人民幣 100.00 元（折合港幣 HK$108.50）"
+            ),
+            SimulatedSample(
+                label = "雲閃付純外幣 (CNY)",
+                packageName = "com.unionpay",
+                appName = "雲閃付 UnionPay",
+                title = "掃碼付款成功",
+                text = "商戶：美團外賣，已支付 RMB 68.50"
+            ),
+            SimulatedSample(
+                label = "同 App 連買 #1",
+                packageName = "com.samsung.android.spay",
+                appName = "Samsung Wallet",
+                title = "付款通知",
+                text = "HK$15.00 - 7-Eleven 交易成功 (單號 A01)"
+            ),
+            SimulatedSample(
+                label = "同 App 連買 #2",
+                packageName = "com.samsung.android.spay",
+                appName = "Samsung Wallet",
+                title = "付款通知",
+                text = "HK$15.00 - 7-Eleven 交易成功 (單號 A02)"
+            ),
+            SimulatedSample(
+                label = "PayMe 收款 (收入)",
+                packageName = "hk.com.hsbc.paymefromhsbc",
+                appName = "PayMe",
+                title = "PayMe",
+                text = "陳大文 已支付給你 HK$120.00"
+            ),
+            SimulatedSample(
+                label = "OTP 驗證碼 (應過濾)",
+                packageName = "hk.com.hsbc.hsbchk",
+                appName = "HSBC HK",
+                title = "一次性密碼",
+                text = "您的 OTP 驗證碼為 482910，用於 HK$500.00 網上交易，請勿告知他人。"
+            )
+        )
+    }
+}
