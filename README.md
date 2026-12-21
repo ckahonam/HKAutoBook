@@ -46,6 +46,17 @@ APK 輸出位置：`app/build/outputs/apk/debug/app-debug.apk`
    - 依指引設定「保持開啟 (Keep open)」與「永不休眠的應用程式」
 4. 先到「日誌」分頁點按「模擬測試通知」體驗完整流程，再以真實通知微調 `HongKongBankRules.kt` 及白名單套件名。
 
+## 固定簽名設定（方便日後直接覆蓋更新、保留資料）
+
+GitHub Actions 每次打包預設會產生隨機 `debug.keystore`，會導致手機直接更新時出現「未安裝應用程式」。於 Repo 的 **Settings → Secrets and variables → Actions** 加入以下 4 個 Secrets 後，CI 就會自動改用固定簽名：
+
+- `SIGNING_KEYSTORE_BASE64`（`.jks` 轉為 base64 字串）
+- `SIGNING_STORE_PASSWORD`
+- `SIGNING_KEY_ALIAS`
+- `SIGNING_KEY_PASSWORD`
+
+如未設定上述 Secrets，建置會自動 fallback 至預設 debug keystore，不影響編譯。
+
 ## 驗證狀態
 
 - 已通過：`./gradlew testDebugUnitTest`（19 個單元測試：`HongKongBankRulesTest`、`DeduplicationHelperTest`、`CsvExporterTest`）

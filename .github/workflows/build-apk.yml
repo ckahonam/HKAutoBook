@@ -32,7 +32,28 @@ jobs:
             exit 1
           fi
 
+      - name: Decode stable signing keystore (if configured in Secrets)
+        id: signing
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          if [ -n "$SIGNING_KEYSTORE_BASE64" ] && [ -n "$SIGNING_STORE_PASSWORD" ] && [ -n "$SIGNING_KEY_ALIAS" ] && [ -n "$SIGNING_KEY_PASSWORD" ]; then
+            KEYSTORE_FILE="${RUNNER_TEMP}/signing.jks"
+            printf '%s' "$SIGNING_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$KEYSTORE_FILE"
+            echo "SIGNING_KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+            echo "Using stable signing keystore from GitHub Secrets."
+          else
+            echo "::warning::Signing secrets not fully configured; falling back to ephemeral debug keystore (APKs will not update in place across CI runs)."
+          fi
+
       - name: Run unit tests & build Debug APK
+        env:
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: ./gradlew testDebugUnitTest assembleDebug
 
       - name: Verify no INTERNET permission in merged manifest
@@ -41,6 +62,10 @@ jobs:
             echo "ERROR: INTERNET permission found in merged manifest!"
             exit 1
           fi
+
+      - name: Clean up decoded keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/signing.jks"
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
