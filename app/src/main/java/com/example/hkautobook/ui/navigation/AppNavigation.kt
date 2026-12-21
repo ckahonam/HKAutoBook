@@ -41,6 +41,8 @@ enum class AppTab(val label: String, val icon: ImageVector) {
 @Composable
 fun AppNavigation(
     viewModel: MainViewModel,
+    quickAddRequestId: Int = 0,
+    onQuickAddHandled: () -> Unit = {},
     onExportCsvClick: () -> Unit
 ) {
     var currentTab by remember { mutableStateOf(AppTab.HOME) }
@@ -60,6 +62,15 @@ fun AppNavigation(
     val isKeepAliveEnabled by viewModel.isKeepAliveEnabled.collectAsState()
     val enabledPackages by viewModel.enabledPackages.collectAsState()
     val message by viewModel.message.collectAsState()
+
+    LaunchedEffect(quickAddRequestId) {
+        if (quickAddRequestId > 0) {
+            currentTab = AppTab.HOME
+            sheetTransaction = null
+            showSheet = true
+            onQuickAddHandled()
+        }
+    }
 
     LaunchedEffect(message) {
         val currentMsg = message ?: return@LaunchedEffect

@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">自動記帳 HK</string>
+    <string name="app_name">自動記帳Assistant</string>
     <string name="keep_alive_channel_name">背景守護通知</string>
     <string name="keep_alive_channel_desc">維持通知監聽服務穩定運行，避免被系統清理</string>
-    <string name="keep_alive_title">自動記帳守護中</string>
-    <string name="keep_alive_text">完全離線本地運行，正在監聽已授權的銀行與支付通知</string>
-    <string name="notification_listener_label">自動記帳 HK 通知讀取</string>
+    <string name="keep_alive_title">自動記帳</string>
+    <string name="keep_alive_text">自動記帳執行中</string>
+    <string name="keep_alive_action_manual_add">手動記帳</string>
+    <string name="notification_listener_label">自動記帳Assistant 通知讀取</string>
 </resources>

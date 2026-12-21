@@ -16,7 +16,8 @@ import com.example.hkautobook.MainActivity
 import com.example.hkautobook.R
 
 /**
- * 可選的前台保活服務（START_STICKY），透過低干擾常駐通知大幅降低 Samsung One UI 殺後台機率。
+ * 可選的前台保活服務（START_STICKY），透過低干擾常駐通知大幅降低 Samsung One UI 殺後台機率，
+ * 並提供「手動記帳」快捷按鈕。
  */
 class KeepAliveService : Service() {
 
@@ -69,12 +70,26 @@ class KeepAliveService : Service() {
         val launchIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
-        val pendingIntent = PendingIntent.getActivity(
+        val contentPendingIntent = PendingIntent.getActivity(
             this,
-            0,
+            REQUEST_CODE_OPEN_APP,
             launchIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+
+        val quickAddIntent = Intent(this, MainActivity::class.java).apply {
+            action = ACTION_QUICK_ADD
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        val quickAddPendingIntent = PendingIntent.getActivity(
+            this,
+            REQUEST_CODE_QUICK_ADD,
+            quickAddIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_bookkeeping)
             .setContentTitle(getString(R.string.keep_alive_title))
@@ -83,7 +98,12 @@ class KeepAliveService : Service() {
             .setSilent(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .setContentIntent(pendingIntent)
+            .setContentIntent(contentPendingIntent)
+            .addAction(
+                0,
+                getString(R.string.keep_alive_action_manual_add),
+                quickAddPendingIntent
+            )
             .build()
     }
 
@@ -91,6 +111,9 @@ class KeepAliveService : Service() {
         const val CHANNEL_ID = "hk_autobook_keep_alive"
         const val NOTIFICATION_ID = 1001
         const val ACTION_STOP = "com.example.hkautobook.action.STOP_KEEP_ALIVE"
+        const val ACTION_QUICK_ADD = "com.example.hkautobook.action.QUICK_ADD"
+        private const val REQUEST_CODE_OPEN_APP = 0
+        private const val REQUEST_CODE_QUICK_ADD = 1
 
         fun start(context: Context) {
             val intent = Intent(context, KeepAliveService::class.java)

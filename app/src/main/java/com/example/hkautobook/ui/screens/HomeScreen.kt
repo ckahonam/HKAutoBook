@@ -103,7 +103,7 @@ fun HomeScreen(
                     ) {
                         Column {
                             Text(
-                                text = "自動記帳 HK",
+                                text = "自動記帳Assistant",
                                 style = MaterialTheme.typography.headlineMedium
                             )
                             Text(

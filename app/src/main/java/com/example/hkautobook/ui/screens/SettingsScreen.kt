@@ -200,7 +200,7 @@ fun SettingsScreen(
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
                 SwitchRow(
                     title = "前景保活通知 (防殺後台)",
-                    subtitle = "顯示低干擾「自動記帳守護中」常駐通知，大幅降低 Samsung 殺後台機率",
+                    subtitle = "顯示低干擾「自動記帳執行中」常駐通知（含快速手動記帳按鈕），大幅降低 Samsung 殺後台機率",
                     checked = isKeepAliveEnabled,
                     onCheckedChange = { enable ->
                         if (enable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !permissionStatus.postNotificationsGranted) {
