@@ -30,10 +30,12 @@ object HongKongBankRules {
     // 明確交易動作（用於排除非交易純宣傳通知）
     private val TRANSACTION_HINT_KEYWORDS = listOf(
         "消費", "消费", "付款", "扣帳", "扣賬", "已支付", "支付", "轉出", "轉入",
-        "轉帳", "轉賬", "增值", "交易", "授權", "簽賬", "簽帳", "退款", "退回",
-        "存入", "收到", "收款", "過數", "入帳", "入賬", "繳費",
+        "轉帳", "轉賬", "自動轉帳", "自動轉賬", "轉數快", "增值", "交易", "授權", "簽賬", "簽帳",
+        "退款", "退回", "存入", "收到", "收款", "已收妥", "收妥", "過數", "入帳", "入賬",
+        "誌入", "誌帳", "誌賬", "匯入", "出糧", "支薪", "薪金", "繳費",
         "paid", "payment", "purchase", "spent", "charged", "refund", "received",
-        "transfer", "debited", "credited", "top-up", "top up", "transaction", "deposit"
+        "transfer", "debited", "credited", "credit", "top-up", "top up", "transaction",
+        "deposit", "salary", "payroll", "autopay", "fps"
     )
 
     fun isExcludedNotification(title: String, text: String): Boolean {
@@ -204,16 +206,16 @@ object HongKongBankRules {
         BankRule(
             name = "HK Banks & Octopus",
             packageNames = setOf(
-                "hk.com.hsbc.hsbchk",
-                "hk.com.hsbc.hsbchkrewardplus",
-                "com.bochk.com",
-                "com.bochk.app.bocpay",
+                "hk.com.hsbc.hsbchkmobilebanking",
+                "hk.com.hsbc.hsbchkrewards",
+                "com.bochk.app.aos",
+                "com.bochk.bocpay",
                 "com.hangseng.rbmobile",
-                "com.sc.mobile.hk",
-                "hk.com.aeon.app",
-                "com.citi.citimobile",
-                "com.cncbinternational.inmotion",
-                "com.zhongan.bank",
+                "com.scb.breezebanking.hk",
+                "hk.com.aeoncredit.mobile",
+                "com.citibank.mobile.hk",
+                "com.citic.inmotion",
+                "com.zhongan.ibank",
                 "com.mox.app",
                 "com.primecredit.projectPCL",
                 "com.compass.rewards",

@@ -311,10 +311,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             ),
             SimulatedSample(
                 label = "HSBC 重複通知測試",
-                packageName = "hk.com.hsbc.hsbchk",
+                packageName = "hk.com.hsbc.hsbchkmobilebanking",
                 appName = "HSBC HK",
                 title = "HSBC 信用卡簽賬",
                 text = "您已於 麥當勞 消費 HK$45.00。"
+            ),
+            SimulatedSample(
+                label = "HSBC 出糧/收款 (收入)",
+                packageName = "hk.com.hsbc.hsbchkmobilebanking",
+                appName = "HSBC HK",
+                title = "存款通知",
+                text = "您的戶口已收到薪金 HKD 25,000.00"
             ),
             SimulatedSample(
                 label = "雲閃付雙幣 (CNY→HKD)",
@@ -353,7 +360,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             ),
             SimulatedSample(
                 label = "OTP 驗證碼 (應過濾)",
-                packageName = "hk.com.hsbc.hsbchk",
+                packageName = "hk.com.hsbc.hsbchkmobilebanking",
                 appName = "HSBC HK",
                 title = "一次性密碼",
                 text = "您的 OTP 驗證碼為 482910，用於 HK$500.00 網上交易，請勿告知他人。"

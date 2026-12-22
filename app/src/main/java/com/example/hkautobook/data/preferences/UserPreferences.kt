@@ -28,8 +28,7 @@ data class WhitelistApp(
 )
 
 /**
- * 預設香港銀行、電子錢包、感應與掃碼支付白名單。
- * 注意：不同地區或版本之 App packageName 可能略有差異，故支援統一在設定頁開關管理。
+ * 預設香港銀行、電子錢包、感應與掃碼支付白名單（均已核對 Google Play 套件名稱）。
  */
 object DefaultWhitelistApps {
     val ALL: List<WhitelistApp> = listOf(
@@ -43,21 +42,38 @@ object DefaultWhitelistApps {
         WhitelistApp("hk.alipay.wallet", "AlipayHK", WhitelistGroup.WALLET),
         WhitelistApp("com.tencent.mm", "WeChat Pay HK", WhitelistGroup.WALLET),
         WhitelistApp("com.octopuscards.nfc_reader", "Octopus 八達通", WhitelistGroup.WALLET),
-        WhitelistApp("com.bochk.app.bocpay", "BoC Pay", WhitelistGroup.WALLET),
+        WhitelistApp("com.bochk.bocpay", "BoC Pay+", WhitelistGroup.WALLET),
 
         // 銀行 / 信用卡
-        WhitelistApp("hk.com.hsbc.hsbchk", "HSBC HK", WhitelistGroup.BANK),
-        WhitelistApp("hk.com.hsbc.hsbchkrewardplus", "HSBC Reward+", WhitelistGroup.BANK),
-        WhitelistApp("com.bochk.com", "BOCHK 中銀香港", WhitelistGroup.BANK),
+        WhitelistApp("hk.com.hsbc.hsbchkmobilebanking", "HSBC HK", WhitelistGroup.BANK),
+        WhitelistApp("hk.com.hsbc.hsbchkrewards", "HSBC Reward+", WhitelistGroup.BANK),
+        WhitelistApp("com.bochk.app.aos", "BOCHK 中銀香港", WhitelistGroup.BANK),
         WhitelistApp("com.hangseng.rbmobile", "Hang Seng 恒生", WhitelistGroup.BANK),
-        WhitelistApp("com.sc.mobile.hk", "SC Mobile 渣打", WhitelistGroup.BANK),
-        WhitelistApp("hk.com.aeon.app", "AEON HK", WhitelistGroup.BANK),
-        WhitelistApp("com.citi.citimobile", "Citi HK", WhitelistGroup.BANK),
-        WhitelistApp("com.cncbinternational.inmotion", "信銀國際 inMotion", WhitelistGroup.BANK),
-        WhitelistApp("com.zhongan.bank", "ZA Bank", WhitelistGroup.BANK),
+        WhitelistApp("com.scb.breezebanking.hk", "SC Mobile 渣打", WhitelistGroup.BANK),
+        WhitelistApp("hk.com.aeoncredit.mobile", "AEON HK", WhitelistGroup.BANK),
+        WhitelistApp("com.citibank.mobile.hk", "Citi HK", WhitelistGroup.BANK),
+        WhitelistApp("com.citic.inmotion", "信銀國際 inMotion", WhitelistGroup.BANK),
+        WhitelistApp("com.zhongan.ibank", "ZA Bank", WhitelistGroup.BANK),
         WhitelistApp("com.mox.app", "Mox Bank", WhitelistGroup.BANK),
         WhitelistApp("com.primecredit.projectPCL", "安信 OmyCard", WhitelistGroup.BANK),
         WhitelistApp("com.compass.rewards", "DBS Card+ HK", WhitelistGroup.BANK)
+    )
+
+    /**
+     * 舊版錯誤套件名自動遷移對應表，確保升級後舊用戶無需手動「重設預設」。
+     */
+    val LEGACY_PACKAGE_MIGRATIONS: Map<String, String> = mapOf(
+        "hk.com.hsbc.hsbchk" to "hk.com.hsbc.hsbchkmobilebanking",
+        "hk.com.hsbc.hsbchkrewardplus" to "hk.com.hsbc.hsbchkrewards",
+        "com.bochk.com" to "com.bochk.app.aos",
+        "com.bochk.app.bocpay" to "com.bochk.bocpay",
+        "com.sc.mobile.hk" to "com.scb.breezebanking.hk",
+        "hk.com.aeon.app" to "hk.com.aeoncredit.mobile",
+        "com.citi.citimobile" to "com.citibank.mobile.hk",
+        "com.cncbinternational.inmotion" to "com.citic.inmotion",
+        "com.zhongan.bank" to "com.zhongan.ibank",
+        "com.primecredit.wewa" to "com.primecredit.projectPCL",
+        "com.dbs.hk.dbsdigibank" to "com.compass.rewards"
     )
 
     val DEFAULT_ENABLED_PACKAGES: Set<String> = ALL.map { it.packageName }.toSet()
@@ -66,8 +82,13 @@ object DefaultWhitelistApps {
         it.packageName to it.displayName
     }
 
+    fun migratePackages(saved: Set<String>): Set<String> {
+        return saved.map { pkg -> LEGACY_PACKAGE_MIGRATIONS[pkg] ?: pkg }.toSet()
+    }
+
     fun displayNameFor(packageName: String): String {
-        return PACKAGE_NAME_MAP[packageName] ?: packageName
+        val migrated = LEGACY_PACKAGE_MIGRATIONS[packageName] ?: packageName
+        return PACKAGE_NAME_MAP[migrated] ?: packageName
     }
 }
 
@@ -86,7 +107,10 @@ class UserPreferences(private val context: Context) {
         .map { prefs -> prefs[Keys.KEEP_ALIVE_ENABLED] ?: false }
 
     val enabledPackages: Flow<Set<String>> = context.dataStore.data
-        .map { prefs -> prefs[Keys.ENABLED_PACKAGES] ?: DefaultWhitelistApps.DEFAULT_ENABLED_PACKAGES }
+        .map { prefs ->
+            val saved = prefs[Keys.ENABLED_PACKAGES] ?: return@map DefaultWhitelistApps.DEFAULT_ENABLED_PACKAGES
+            DefaultWhitelistApps.migratePackages(saved)
+        }
 
     suspend fun setListeningEnabled(enabled: Boolean) {
         context.dataStore.edit { prefs ->
@@ -102,8 +126,9 @@ class UserPreferences(private val context: Context) {
 
     suspend fun setPackageEnabled(packageName: String, enabled: Boolean) {
         context.dataStore.edit { prefs ->
-            val current = (prefs[Keys.ENABLED_PACKAGES] ?: DefaultWhitelistApps.DEFAULT_ENABLED_PACKAGES)
-                .toMutableSet()
+            val base = prefs[Keys.ENABLED_PACKAGES]?.let { DefaultWhitelistApps.migratePackages(it) }
+                ?: DefaultWhitelistApps.DEFAULT_ENABLED_PACKAGES
+            val current = base.toMutableSet()
             if (enabled) {
                 current.add(packageName)
             } else {

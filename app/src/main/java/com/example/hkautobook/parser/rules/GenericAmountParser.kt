@@ -37,8 +37,10 @@ object GenericAmountParser {
 
     private val INCOME_KEYWORDS = listOf(
         "退款", "已退款", "退回", "已收到", "收到", "存入", "已存入",
-        "已收款", "收款成功", "轉入", "入帳", "入賬", "回贈",
-        "refund", "refunded", "received", "credited", "deposit", "cashback"
+        "已收款", "收款成功", "已收妥", "收妥", "轉入", "入帳", "入賬",
+        "已誌入", "誌入", "匯入", "出糧", "支薪", "薪金", "回贈",
+        "refund", "refunded", "received", "credited", "credit to", "credited to",
+        "deposit", "deposited", "cashback", "salary", "payroll", "incoming"
     )
 
     private val EXPENSE_KEYWORDS = listOf(

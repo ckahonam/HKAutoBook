@@ -1,10 +1,12 @@
 package com.example.hkautobook
 
 import com.example.hkautobook.data.local.TransactionEntity
+import com.example.hkautobook.data.preferences.DefaultWhitelistApps
 import com.example.hkautobook.parser.DefaultTransactionParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HongKongBankRulesTest {
@@ -42,13 +44,47 @@ class HongKongBankRulesTest {
     @Test
     fun `jpy amount with comma is parsed correctly`() {
         val result = parser.parse(
-            packageName = "hk.com.hsbc.hsbchk",
+            packageName = "hk.com.hsbc.hsbchkmobilebanking",
             title = "HSBC 信用卡簽賬",
             text = "您已於 Don Quijote 消費 JPY 1,200"
         )
         assertNotNull(result)
         assertEquals(1200.0, result!!.amount, 0.001)
         assertEquals("JPY", result.currency)
+    }
+
+    @Test
+    fun `hsbc hk salary and payroll incoming notifications are marked as INCOME`() {
+        val zh = parser.parse(
+            packageName = "hk.com.hsbc.hsbchkmobilebanking",
+            title = "存款通知",
+            text = "您的戶口已收到薪金 HKD 25,000.00"
+        )
+        assertNotNull(zh)
+        assertEquals(25000.0, zh!!.amount, 0.001)
+        assertEquals("HKD", zh.currency)
+        assertEquals(TransactionEntity.TYPE_INCOME, zh.type)
+
+        val en = parser.parse(
+            packageName = "hk.com.hsbc.hsbchkmobilebanking",
+            title = "HSBC HK",
+            text = "HKD 28,500.00 salary has been credited to your account"
+        )
+        assertNotNull(en)
+        assertEquals(28500.0, en!!.amount, 0.001)
+        assertEquals("HKD", en.currency)
+        assertEquals(TransactionEntity.TYPE_INCOME, en.type)
+    }
+
+    @Test
+    fun `legacy whitelist package names migrate cleanly to verified play store IDs`() {
+        val migrated = DefaultWhitelistApps.migratePackages(
+            setOf("hk.com.hsbc.hsbchk", "com.bochk.com", "com.primecredit.wewa", "com.dbs.hk.dbsdigibank")
+        )
+        assertTrue("hk.com.hsbc.hsbchkmobilebanking" in migrated)
+        assertTrue("com.bochk.app.aos" in migrated)
+        assertTrue("com.primecredit.projectPCL" in migrated)
+        assertTrue("com.compass.rewards" in migrated)
     }
 
     @Test
@@ -94,7 +130,7 @@ class HongKongBankRulesTest {
     @Test
     fun `refund notification with transaction success is still INCOME`() {
         val result = parser.parse(
-            packageName = "hk.com.hsbc.hsbchk",
+            packageName = "hk.com.hsbc.hsbchkmobilebanking",
             title = "退款交易成功",
             text = "您收到商戶退款 HK$250.00"
         )
@@ -106,7 +142,7 @@ class HongKongBankRulesTest {
     @Test
     fun `balance amount is ignored when transaction amount exists`() {
         val result = parser.parse(
-            packageName = "com.bochk.com",
+            packageName = "com.bochk.app.aos",
             title = "扣帳通知",
             text = "已消費HK$50.00，可用餘額HK$1,200.00"
         )
@@ -118,7 +154,7 @@ class HongKongBankRulesTest {
     @Test
     fun `otp verification code notification is filtered out`() {
         val result = parser.parse(
-            packageName = "hk.com.hsbc.hsbchk",
+            packageName = "hk.com.hsbc.hsbchkmobilebanking",
             title = "一次性密碼",
             text = "您的 OTP 驗證碼為 482910，用於 HK$500.00 網上交易，請勿告知他人。"
         )
@@ -129,21 +165,21 @@ class HongKongBankRulesTest {
     fun `login alert and promo notifications are filtered out`() {
         assertNull(
             parser.parse(
-                packageName = "hk.com.hsbc.hsbchk",
+                packageName = "hk.com.hsbc.hsbchkmobilebanking",
                 title = "登入提示",
                 text = "您剛於新裝置成功登入 HSBC Mobile Banking。"
             )
         )
         assertNull(
             parser.parse(
-                packageName = "com.zhongan.bank",
+                packageName = "com.zhongan.ibank",
                 title = "限時優惠",
                 text = "立即登記消費抽獎贏取高達 HK$1,000 獎賞！"
             )
         )
         assertNull(
             parser.parse(
-                packageName = "com.bochk.com",
+                packageName = "com.bochk.app.aos",
                 title = "餘額查詢",
                 text = "您目前的帳戶餘額查詢結果為 HK$5,000.00"
             )
