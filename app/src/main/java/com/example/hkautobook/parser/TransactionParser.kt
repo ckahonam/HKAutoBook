@@ -27,7 +27,8 @@ class DefaultTransactionParser : TransactionParser {
         text: String,
         appName: String
     ): ParsedTransaction? {
-        if (HongKongBankRules.isExcludedNotification(title, text)) {
+        val requireHint = packageName !in HongKongBankRules.TAP_WALLET_PACKAGES
+        if (HongKongBankRules.isExcludedNotification(title, text, requireTransactionHint = requireHint)) {
             return null
         }
 

@@ -15,19 +15,23 @@ data class BankRule(
  */
 object HongKongBankRules {
 
-    // OTP / 宣傳 / 登入 / 純餘額查詢 排除關鍵字
+    // OTP / 宣傳優惠券 / 登入 / 純餘額查詢 排除關鍵字
     private val STRICT_EXCLUSION_KEYWORDS = listOf(
         "驗證碼", "验证码", "otp", "一次性密碼", "一次性密码", "動態密碼", "动态密码",
         "verification code", "one-time password", "one time password", "security code",
         "passcode", "sms密碼", "sms code", "授權碼",
         "促銷", "優惠推廣", "限時優惠", "立即登記", "立即申請", "抽獎", "贏取",
+        "優惠券", "現金券", "折扣券", "代金券", "禮券", "優惠碼", "立減",
+        "消費滿", "單筆滿", "滿$", "滿 $", "減$", "減 $", "免運",
+        "立即領取", "免費領取", "領券", "領取優惠", "高達", "最高可獲",
         "現金回贈高達", "低至", "迎新獎賞", "借貸", "私人貸款", "推廣活動",
-        "promo", "promotion", "welcome gift", "limited time offer", "apply now",
+        "promo", "promotion", "promo code", "coupon", "voucher", "discount",
+        "free delivery", "% off", "cashback up to", "welcome gift", "limited time offer", "apply now",
         "登入提示", "成功登入", "新裝置登入", "login alert", "signed in from", "new device sign",
         "餘額查詢", "結餘查詢", "結餘提示", "balance inquiry", "account balance alert"
     )
 
-    // 明確交易動作（用於排除非交易純宣傳通知）
+    // 明確交易動作（用於排除非交易純宣傳/聊天/優惠通知）
     private val TRANSACTION_HINT_KEYWORDS = listOf(
         "消費", "消费", "付款", "扣帳", "扣賬", "已支付", "支付", "轉出", "轉入",
         "轉帳", "轉賬", "自動轉帳", "自動轉賬", "轉數快", "增值", "交易", "授權", "簽賬", "簽帳",
@@ -38,14 +42,26 @@ object HongKongBankRules {
         "deposit", "salary", "payroll", "autopay", "fps"
     )
 
-    fun isExcludedNotification(title: String, text: String): Boolean {
+    // 感應支付錢包（例如 Google Wallet 常只顯示 "HK$42.00 with Visa •••• 1234" 而無消費動詞）
+    val TAP_WALLET_PACKAGES: Set<String> = setOf(
+        "com.google.android.apps.walletnfcrel",
+        "com.samsung.android.spay"
+    )
+
+    fun isExcludedNotification(
+        title: String,
+        text: String,
+        requireTransactionHint: Boolean = true
+    ): Boolean {
         val combined = "$title $text".lowercase()
         if (combined.isBlank()) return true
         if (STRICT_EXCLUSION_KEYWORDS.any { combined.contains(it.lowercase()) }) {
             return true
         }
-        // 若既無金額也無交易提示，略過
         val hasTransactionHint = TRANSACTION_HINT_KEYWORDS.any { combined.contains(it.lowercase()) }
+        if (requireTransactionHint) {
+            return !hasTransactionHint
+        }
         val hasCurrencySymbol = combined.contains("hk$") || combined.contains("hkd") ||
             combined.contains("cny") || combined.contains("rmb") || combined.contains("人民幣") ||
             combined.contains("jpy") || combined.contains("usd") || combined.contains("mop") ||

@@ -195,4 +195,53 @@ class HongKongBankRulesTest {
         )
         assertNull(result)
     }
+
+    @Test
+    fun `keeta coupon and promo notifications with dollar amounts are ignored`() {
+        assertNull(
+            parser.parse(
+                packageName = "com.sankuai.sailor.afooddelivery",
+                title = "KeeTa",
+                text = "恭喜你獲得 $100 優惠券，立即下單！"
+            )
+        )
+        assertNull(
+            parser.parse(
+                packageName = "com.sankuai.sailor.afooddelivery",
+                title = "限時福利",
+                text = "單筆消費滿 $200 送 $100 現金券"
+            )
+        )
+    }
+
+    @Test
+    fun `chat message without transaction verb is ignored even in all-apps mode`() {
+        val result = parser.parse(
+            packageName = "com.whatsapp",
+            title = "阿明",
+            text = "幫我買杯野 HK$35"
+        )
+        assertNull(result)
+    }
+
+    @Test
+    fun `real cashback income and unknown bank payment with verb are still captured`() {
+        val cashback = parser.parse(
+            packageName = "hk.com.hsbc.hsbchkmobilebanking",
+            title = "入帳通知",
+            text = "您已收到現金回贈 HK$50.00 已存入戶口"
+        )
+        assertNotNull(cashback)
+        assertEquals(50.0, cashback!!.amount, 0.001)
+        assertEquals(TransactionEntity.TYPE_INCOME, cashback.type)
+
+        val unknownBank = parser.parse(
+            packageName = "hk.com.example.tapngo",
+            title = "付款通知",
+            text = "您已支付 HK$68.00"
+        )
+        assertNotNull(unknownBank)
+        assertEquals(68.0, unknownBank!!.amount, 0.001)
+        assertEquals(TransactionEntity.TYPE_EXPENSE, unknownBank.type)
+    }
 }
