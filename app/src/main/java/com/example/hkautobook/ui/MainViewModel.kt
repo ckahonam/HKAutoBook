@@ -135,6 +135,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val isKeepAliveEnabled: StateFlow<Boolean> = userPreferences.isKeepAliveEnabled
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
+    val isAllowAllApps: StateFlow<Boolean> = userPreferences.isAllowAllApps
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
     val enabledPackages: StateFlow<Set<String>> = userPreferences.enabledPackages
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
@@ -272,6 +275,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 KeepAliveService.stop(app)
                 _message.value = "已關閉前景保活服務"
+            }
+        }
+    }
+
+    fun toggleAllowAllApps(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferences.setAllowAllApps(enabled)
+            _message.value = if (enabled) {
+                "已開啟「監聽所有 App」（略過系統通知）"
+            } else {
+                "已恢復只監聽白名單 App"
             }
         }
     }

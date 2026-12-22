@@ -60,6 +60,7 @@ fun AppNavigation(
     val permissionStatus by viewModel.permissionStatus.collectAsState()
     val isListeningEnabled by viewModel.isListeningEnabled.collectAsState()
     val isKeepAliveEnabled by viewModel.isKeepAliveEnabled.collectAsState()
+    val isAllowAllApps by viewModel.isAllowAllApps.collectAsState()
     val enabledPackages by viewModel.enabledPackages.collectAsState()
     val message by viewModel.message.collectAsState()
 
@@ -156,9 +157,11 @@ fun AppNavigation(
                         permissionStatus = permissionStatus,
                         isListeningEnabled = isListeningEnabled,
                         isKeepAliveEnabled = isKeepAliveEnabled,
+                        isAllowAllApps = isAllowAllApps,
                         enabledPackages = enabledPackages,
                         onToggleListening = viewModel::toggleListening,
                         onToggleKeepAlive = viewModel::toggleKeepAlive,
+                        onToggleAllowAllApps = viewModel::toggleAllowAllApps,
                         onTogglePackage = viewModel::togglePackage,
                         onResetWhitelist = viewModel::resetWhitelist,
                         onExportCsvClick = onExportCsvClick,

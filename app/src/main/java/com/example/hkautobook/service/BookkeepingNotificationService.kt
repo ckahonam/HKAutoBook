@@ -79,8 +79,13 @@ class BookkeepingNotificationService : NotificationListenerService() {
             val isListening = app.userPreferences.isListeningEnabledNow()
             if (!isListening) return@launch
 
-            val isWhitelisted = app.userPreferences.isPackageEnabledNow(pkg)
-            if (!isWhitelisted) return@launch
+            val allowAll = app.userPreferences.isAllowAllAppsNow()
+            if (allowAll) {
+                if (pkg in IGNORED_SYSTEM_PACKAGES) return@launch
+            } else {
+                val isWhitelisted = app.userPreferences.isPackageEnabledNow(pkg)
+                if (!isWhitelisted) return@launch
+            }
 
             val resolvedAppName = resolveAppLabel(pkg)
             processNotification(
@@ -111,6 +116,10 @@ class BookkeepingNotificationService : NotificationListenerService() {
 
     companion object {
         private const val TAG = "HKAutoBookNLS"
+        private val IGNORED_SYSTEM_PACKAGES = setOf(
+            "android",
+            "com.android.systemui"
+        )
 
         fun requestServiceRebind(context: Context) {
             runCatching {

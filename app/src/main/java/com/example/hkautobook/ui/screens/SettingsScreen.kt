@@ -63,9 +63,11 @@ fun SettingsScreen(
     permissionStatus: PermissionStatus,
     isListeningEnabled: Boolean,
     isKeepAliveEnabled: Boolean,
+    isAllowAllApps: Boolean,
     enabledPackages: Set<String>,
     onToggleListening: (Boolean) -> Unit,
     onToggleKeepAlive: (Boolean) -> Unit,
+    onToggleAllowAllApps: (Boolean) -> Unit,
     onTogglePackage: (String, Boolean) -> Unit,
     onResetWhitelist: () -> Unit,
     onExportCsvClick: () -> Unit,
@@ -256,18 +258,47 @@ fun SettingsScreen(
         // 白名單管理
         item {
             SectionCard(title = "銀行 / 支付 App 白名單", icon = Icons.Rounded.CheckCircle) {
+                SwitchRow(
+                    title = "所有 App 列入白名單",
+                    subtitle = "開啟後會監聽所有非系統 App 通知，方便搵出未知銀行套件名或覆蓋冷門支付工具",
+                    checked = isAllowAllApps,
+                    onCheckedChange = onToggleAllowAllApps
+                )
+                if (isAllowAllApps) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer
+                    ) {
+                        Text(
+                            text = "⚠️ 注意：聊天訊息（如 WhatsApp）或促銷通知如包含金額與交易字眼，有機會誤記或增加「通知日誌」數量；全部離線只存本機。",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+                HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "只讀取下列已啟用 App 的通知，保障個人訊息私隱。",
+                        text = if (isAllowAllApps) {
+                            "目前已全開監聽所有 App，以下個別開關暫時唔生效。"
+                        } else {
+                            "只讀取下列已啟用 App 的通知，保障個人訊息私隱。"
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f)
                     )
-                    TextButton(onClick = onResetWhitelist) {
+                    TextButton(
+                        onClick = onResetWhitelist,
+                        enabled = !isAllowAllApps
+                    ) {
                         Text("重設預設")
                     }
                 }
@@ -300,7 +331,8 @@ fun SettingsScreen(
                                 )
                             }
                             Switch(
-                                checked = app.packageName in enabledPackages,
+                                checked = isAllowAllApps || app.packageName in enabledPackages,
+                                enabled = !isAllowAllApps,
                                 onCheckedChange = { checked -> onTogglePackage(app.packageName, checked) }
                             )
                         }

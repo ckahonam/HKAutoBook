@@ -97,6 +97,7 @@ class UserPreferences(private val context: Context) {
     private object Keys {
         val LISTENING_ENABLED = booleanPreferencesKey("listening_enabled")
         val KEEP_ALIVE_ENABLED = booleanPreferencesKey("keep_alive_enabled")
+        val ALLOW_ALL_APPS = booleanPreferencesKey("allow_all_apps")
         val ENABLED_PACKAGES = stringSetPreferencesKey("enabled_whitelist_packages")
     }
 
@@ -105,6 +106,9 @@ class UserPreferences(private val context: Context) {
 
     val isKeepAliveEnabled: Flow<Boolean> = context.dataStore.data
         .map { prefs -> prefs[Keys.KEEP_ALIVE_ENABLED] ?: false }
+
+    val isAllowAllApps: Flow<Boolean> = context.dataStore.data
+        .map { prefs -> prefs[Keys.ALLOW_ALL_APPS] ?: false }
 
     val enabledPackages: Flow<Set<String>> = context.dataStore.data
         .map { prefs ->
@@ -121,6 +125,12 @@ class UserPreferences(private val context: Context) {
     suspend fun setKeepAliveEnabled(enabled: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[Keys.KEEP_ALIVE_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setAllowAllApps(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.ALLOW_ALL_APPS] = enabled
         }
     }
 
@@ -152,4 +162,6 @@ class UserPreferences(private val context: Context) {
     suspend fun isListeningEnabledNow(): Boolean = isListeningEnabled.first()
 
     suspend fun isKeepAliveEnabledNow(): Boolean = isKeepAliveEnabled.first()
+
+    suspend fun isAllowAllAppsNow(): Boolean = isAllowAllApps.first()
 }
