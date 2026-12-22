@@ -86,4 +86,13 @@ object PermissionUtils {
             openAppDetailsSettings(context)
         }
     }
+
+    fun openGitHubReleases(context: Context) {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_RELEASES_URL)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }
+    }
+
+    const val GITHUB_RELEASES_URL = "https://github.com/ckahonam/HKAutoBook/releases"
 }

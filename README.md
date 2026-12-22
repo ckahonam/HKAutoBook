@@ -4,7 +4,7 @@
 
 ## 核心特色
 
-- **物理斷網 / 極致私隱**：`AndroidManifest.xml` **嚴禁宣告 `INTERNET` 權限**，所有通知與財務資料 100% 只儲存於手機本地 Room Database。
+- **本地優先 / 極致私隱**：所有通知與財務資料 100% 只儲存於手機本地 Room Database，絕不上傳。網絡權限**僅用於**開啟「每日自動更新匯率」時向公開無金鑰 API (`open.er-api.com`) 讀取 HKD 匯率表（關閉後會沿用最後快取或內置參考匯率）。
 - **自動記帳 + 極速手動補記**：透過 `NotificationListenerService` 攔截已啟用白名單內的銀行、電子錢包、`Samsung Wallet`、`Google Wallet` 及 `雲閃付` 通知，同時提供手動補記 BottomSheet。
 - **雙幣折算優先**：雲閃付及外幣交易若同時包含外幣與港幣折算金額，優先記錄 HKD 金額並於備註保留原幣（例如 `原幣：CNY 100.00`）。
 - **跨 App 防重複與防誤殺**：

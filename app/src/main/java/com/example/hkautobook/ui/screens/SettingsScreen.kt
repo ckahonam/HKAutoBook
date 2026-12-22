@@ -19,12 +19,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CurrencyExchange
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.WarningAmber
@@ -56,7 +59,13 @@ import com.example.hkautobook.ui.theme.IncomeGreen
 import com.example.hkautobook.ui.theme.IncomeGreenDark
 import com.example.hkautobook.ui.theme.WarningAmber
 import com.example.hkautobook.ui.theme.WarningAmberDark
+import com.example.hkautobook.util.ExchangeRateManager
 import com.example.hkautobook.util.PermissionUtils
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+private val fxDateFormatter = DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm")
 
 @Composable
 fun SettingsScreen(
@@ -64,10 +73,16 @@ fun SettingsScreen(
     isListeningEnabled: Boolean,
     isKeepAliveEnabled: Boolean,
     isAllowAllApps: Boolean,
+    isAutoUpdateFxRates: Boolean,
+    cachedFxRates: Map<String, Double>,
+    lastFxUpdateMs: Long,
+    isRefreshingFx: Boolean,
     enabledPackages: Set<String>,
     onToggleListening: (Boolean) -> Unit,
     onToggleKeepAlive: (Boolean) -> Unit,
     onToggleAllowAllApps: (Boolean) -> Unit,
+    onToggleAutoUpdateFxRates: (Boolean) -> Unit,
+    onRefreshFxRatesNow: () -> Unit,
     onTogglePackage: (String, Boolean) -> Unit,
     onResetWhitelist: () -> Unit,
     onExportCsvClick: () -> Unit,
@@ -143,12 +158,12 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = "物理斷網 · 100% 本地私隱",
+                            text = "本地優先 · 僅匯率查詢聯網",
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                         Text(
-                            text = "本 App 無宣告 INTERNET 權限，所有財務資料與通知只儲存於本機 Room 資料庫，絕不上傳雲端。",
+                            text = "所有記帳資料與銀行通知 100% 留存本機，絕不上傳。網絡權限僅用於開啟「每日自動更新匯率」時讀取公開匯率表 (open.er-api.com)。",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                         )
@@ -341,9 +356,86 @@ fun SettingsScreen(
             }
         }
 
+        // 外幣匯率折算
+        item {
+            SectionCard(title = "外幣匯率折算 (HKD)", icon = Icons.Rounded.CurrencyExchange) {
+                SwitchRow(
+                    title = "每日自動聯網更新匯率",
+                    subtitle = "預設開啟；關閉後沿用最後快取或內置參考匯率，零個人資料上傳",
+                    checked = isAutoUpdateFxRates,
+                    onCheckedChange = onToggleAutoUpdateFxRates
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                val updatedLabel = if (lastFxUpdateMs > 0L) {
+                    "上次更新：" + Instant.ofEpochMilli(lastFxUpdateMs)
+                        .atZone(ZoneId.systemDefault())
+                        .format(fxDateFormatter)
+                } else {
+                    "目前使用內置參考匯率"
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = updatedLabel,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedButton(
+                        onClick = onRefreshFxRatesNow,
+                        enabled = !isRefreshingFx
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(if (isRefreshingFx) "更新中..." else "立即更新")
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        val displayCodes = listOf("CNY", "JPY", "USD", "THB", "VND", "KRW", "SGD", "TWD", "MOP", "GBP", "EUR")
+                        displayCodes.chunked(2).forEach { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                pair.forEach { code ->
+                                    val rate = cachedFxRates[code] ?: ExchangeRateManager.DEFAULT_RATES_PER_HKD[code] ?: 0.0
+                                    Text(
+                                        text = ExchangeRateManager.formatRateLabelForDisplay(code, rate),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                if (pair.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // 資料匯出與清理
         item {
-            SectionCard(title = "資料管理", icon = Icons.Rounded.FileDownload) {
+            SectionCard(title = "資料管理與更新", icon = Icons.Rounded.FileDownload) {
                 Button(
                     onClick = onExportCsvClick,
                     modifier = Modifier.fillMaxWidth()
@@ -351,6 +443,15 @@ fun SettingsScreen(
                     Icon(Icons.Rounded.FileDownload, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("匯出 CSV 備份（Google Sheets 兼容）")
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = { PermissionUtils.openGitHubReleases(context) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("前往 GitHub 檢查更新")
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 OutlinedButton(

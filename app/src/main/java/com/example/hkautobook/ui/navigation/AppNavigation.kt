@@ -61,6 +61,10 @@ fun AppNavigation(
     val isListeningEnabled by viewModel.isListeningEnabled.collectAsState()
     val isKeepAliveEnabled by viewModel.isKeepAliveEnabled.collectAsState()
     val isAllowAllApps by viewModel.isAllowAllApps.collectAsState()
+    val isAutoUpdateFxRates by viewModel.isAutoUpdateFxRates.collectAsState()
+    val cachedFxRates by viewModel.cachedFxRates.collectAsState()
+    val lastFxUpdateMs by viewModel.lastFxUpdateMs.collectAsState()
+    val isRefreshingFx by viewModel.isRefreshingFx.collectAsState()
     val enabledPackages by viewModel.enabledPackages.collectAsState()
     val message by viewModel.message.collectAsState()
 
@@ -158,10 +162,16 @@ fun AppNavigation(
                         isListeningEnabled = isListeningEnabled,
                         isKeepAliveEnabled = isKeepAliveEnabled,
                         isAllowAllApps = isAllowAllApps,
+                        isAutoUpdateFxRates = isAutoUpdateFxRates,
+                        cachedFxRates = cachedFxRates,
+                        lastFxUpdateMs = lastFxUpdateMs,
+                        isRefreshingFx = isRefreshingFx,
                         enabledPackages = enabledPackages,
                         onToggleListening = viewModel::toggleListening,
                         onToggleKeepAlive = viewModel::toggleKeepAlive,
                         onToggleAllowAllApps = viewModel::toggleAllowAllApps,
+                        onToggleAutoUpdateFxRates = viewModel::toggleAutoUpdateFxRates,
+                        onRefreshFxRatesNow = viewModel::refreshFxRatesNow,
                         onTogglePackage = viewModel::togglePackage,
                         onResetWhitelist = viewModel::resetWhitelist,
                         onExportCsvClick = onExportCsvClick,

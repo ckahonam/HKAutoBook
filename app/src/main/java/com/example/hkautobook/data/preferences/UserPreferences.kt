@@ -5,8 +5,11 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.hkautobook.util.ExchangeRateManager
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -99,6 +102,9 @@ class UserPreferences(private val context: Context) {
         val KEEP_ALIVE_ENABLED = booleanPreferencesKey("keep_alive_enabled")
         val ALLOW_ALL_APPS = booleanPreferencesKey("allow_all_apps")
         val ENABLED_PACKAGES = stringSetPreferencesKey("enabled_whitelist_packages")
+        val AUTO_UPDATE_FX_RATES = booleanPreferencesKey("auto_update_fx_rates")
+        val CACHED_FX_RATES = stringPreferencesKey("cached_fx_rates")
+        val LAST_FX_UPDATE_MS = longPreferencesKey("last_fx_update_ms")
     }
 
     val isListeningEnabled: Flow<Boolean> = context.dataStore.data
@@ -109,6 +115,17 @@ class UserPreferences(private val context: Context) {
 
     val isAllowAllApps: Flow<Boolean> = context.dataStore.data
         .map { prefs -> prefs[Keys.ALLOW_ALL_APPS] ?: false }
+
+    val isAutoUpdateFxRates: Flow<Boolean> = context.dataStore.data
+        .map { prefs -> prefs[Keys.AUTO_UPDATE_FX_RATES] ?: true }
+
+    val cachedFxRates: Flow<Map<String, Double>> = context.dataStore.data
+        .map { prefs ->
+            ExchangeRateManager.deserializeRates(prefs[Keys.CACHED_FX_RATES].orEmpty())
+        }
+
+    val lastFxUpdateMs: Flow<Long> = context.dataStore.data
+        .map { prefs -> prefs[Keys.LAST_FX_UPDATE_MS] ?: 0L }
 
     val enabledPackages: Flow<Set<String>> = context.dataStore.data
         .map { prefs ->
@@ -131,6 +148,19 @@ class UserPreferences(private val context: Context) {
     suspend fun setAllowAllApps(enabled: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[Keys.ALLOW_ALL_APPS] = enabled
+        }
+    }
+
+    suspend fun setAutoUpdateFxRates(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.AUTO_UPDATE_FX_RATES] = enabled
+        }
+    }
+
+    suspend fun saveCachedFxRates(rates: Map<String, Double>, updatedAtMs: Long) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.CACHED_FX_RATES] = ExchangeRateManager.serializeRates(rates)
+            prefs[Keys.LAST_FX_UPDATE_MS] = updatedAtMs
         }
     }
 
@@ -164,4 +194,8 @@ class UserPreferences(private val context: Context) {
     suspend fun isKeepAliveEnabledNow(): Boolean = isKeepAliveEnabled.first()
 
     suspend fun isAllowAllAppsNow(): Boolean = isAllowAllApps.first()
+
+    suspend fun isAutoUpdateFxRatesNow(): Boolean = isAutoUpdateFxRates.first()
+
+    suspend fun getLastFxUpdateMsNow(): Long = lastFxUpdateMs.first()
 }

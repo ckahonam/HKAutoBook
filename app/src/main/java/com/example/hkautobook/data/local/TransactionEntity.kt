@@ -50,6 +50,9 @@ data class TransactionEntity(
             CATEGORY_OTHER
         )
 
-        val SUPPORTED_CURRENCIES = listOf("HKD", "CNY", "JPY", "USD", "MOP", "GBP", "EUR", "TWD")
+        val SUPPORTED_CURRENCIES = listOf(
+            "HKD", "CNY", "JPY", "USD", "MOP", "GBP", "EUR", "TWD",
+            "THB", "VND", "KRW", "SGD"
+        )
     }
 }

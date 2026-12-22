@@ -107,7 +107,7 @@ fun HomeScreen(
                                 style = MaterialTheme.typography.headlineMedium
                             )
                             Text(
-                                text = "完全離線 · 100% 本地私隱",
+                                text = "本地優先 · 記帳資料全存本機",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -272,47 +272,50 @@ private fun MonthlySummaryCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "本月支出 (HKD)",
+                        text = if (summary.hasForeignCurrency) "本月總支出 (≈HKD)" else "本月支出 (HKD)",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = formatCurrencyAmount(summary.hkdExpense, "HKD"),
+                        text = formatCurrencyAmount(summary.convertedHkdExpense, "HKD"),
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                         color = expenseColor
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "本月收入 / 退款",
+                        text = if (summary.hasForeignCurrency) "本月總收入 (≈HKD)" else "本月收入 / 退款",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = formatCurrencyAmount(summary.hkdIncome, "HKD"),
+                        text = formatCurrencyAmount(summary.convertedHkdIncome, "HKD"),
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                         color = incomeColor
                     )
                 }
             }
 
-            val foreignParts = buildList {
-                summary.foreignExpenseByCurrency.forEach { (cur, amt) ->
-                    add("支出 ${formatCurrencyAmount(amt, cur)}")
+            if (summary.hasForeignCurrency) {
+                val foreignParts = buildList {
+                    if (summary.hkdExpense > 0.0) {
+                        add("支出 ${formatCurrencyAmount(summary.hkdExpense, "HKD")}")
+                    }
+                    summary.foreignExpenseByCurrency.forEach { (cur, amt) ->
+                        add("支出 ${formatCurrencyAmount(amt, cur)}")
+                    }
+                    summary.foreignIncomeByCurrency.forEach { (cur, amt) ->
+                        add("收入 ${formatCurrencyAmount(amt, cur)}")
+                    }
                 }
-                summary.foreignIncomeByCurrency.forEach { (cur, amt) ->
-                    add("收入 ${formatCurrencyAmount(amt, cur)}")
-                }
-            }
-            if (foreignParts.isNotEmpty()) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer
                 ) {
                     Text(
-                        text = "未折算外幣：${foreignParts.joinToString(" · ")}",
+                        text = "已按參考匯率折算｜${foreignParts.joinToString(" · ")}",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)

@@ -64,15 +64,20 @@ fun categoryIcon(category: String): ImageVector = when (category) {
 }
 
 fun formatCurrencyAmount(amount: Double, currency: String): String {
-    val prefix = when (currency.uppercase(Locale.ENGLISH)) {
+    val code = currency.uppercase(Locale.ENGLISH)
+    val prefix = when (code) {
         "HKD" -> "HK$"
         "CNY" -> "CNY "
         "JPY" -> "¥"
         "USD" -> "US$"
         "MOP" -> "MOP "
-        else -> "${currency.uppercase(Locale.ENGLISH)} "
+        "SGD" -> "S$"
+        "THB" -> "฿"
+        "VND" -> "₫"
+        "KRW" -> "₩"
+        else -> "$code "
     }
-    return if (currency.equals("JPY", ignoreCase = true) && amount % 1.0 == 0.0) {
+    return if (code in setOf("JPY", "KRW", "VND") && amount % 1.0 == 0.0) {
         "$prefix${String.format(Locale.US, "%,.0f", amount)}"
     } else {
         "$prefix${String.format(Locale.US, "%,.2f", amount)}"

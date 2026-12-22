@@ -25,13 +25,6 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Verify no INTERNET permission in source manifest
-        run: |
-          if grep -q "android.permission.INTERNET" app/src/main/AndroidManifest.xml; then
-            echo "ERROR: INTERNET permission is strictly forbidden!"
-            exit 1
-          fi
-
       - name: Decode stable signing keystore (if configured in Secrets)
         id: signing
         env:
@@ -55,13 +48,6 @@ jobs:
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: ./gradlew testDebugUnitTest assembleDebug
-
-      - name: Verify no INTERNET permission in merged manifest
-        run: |
-          if grep -q "android.permission.INTERNET" app/build/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml; then
-            echo "ERROR: INTERNET permission found in merged manifest!"
-            exit 1
-          fi
 
       - name: Clean up decoded keystore
         if: always()

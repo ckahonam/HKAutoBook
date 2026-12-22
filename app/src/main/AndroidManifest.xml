@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- 嚴禁宣告 INTERNET 權限：100% 本地離線記帳，保障極致私隱 -->
+    <!-- 僅於「每日自動更新匯率」開啟時讀取公開匯率表 (open.er-api.com)；記帳資料與銀行通知 100% 留存本地，絕不上傳 -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- 開機後檢查權限與恢復前台保活服務 -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />

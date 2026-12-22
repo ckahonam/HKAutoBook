@@ -244,4 +244,27 @@ class HongKongBankRulesTest {
         assertEquals(68.0, unknownBank!!.amount, 0.001)
         assertEquals(TransactionEntity.TYPE_EXPENSE, unknownBank.type)
     }
+
+    @Test
+    fun `thb vnd krw and sgd notifications parse accurately`() {
+        val thb = parser.parse("hk.com.hsbc.hsbchkmobilebanking", "簽賬", "您已消費 ฿250.00")
+        assertNotNull(thb)
+        assertEquals("THB", thb!!.currency)
+        assertEquals(250.0, thb.amount, 0.001)
+
+        val vnd = parser.parse("hk.com.hsbc.hsbchkmobilebanking", "簽賬", "您已支付 VND 150,000")
+        assertNotNull(vnd)
+        assertEquals("VND", vnd!!.currency)
+        assertEquals(150000.0, vnd.amount, 0.001)
+
+        val krw = parser.parse("hk.com.hsbc.hsbchkmobilebanking", "簽賬", "您已消費 ₩55,000")
+        assertNotNull(krw)
+        assertEquals("KRW", krw!!.currency)
+        assertEquals(55000.0, krw.amount, 0.001)
+
+        val sgd = parser.parse("hk.com.hsbc.hsbchkmobilebanking", "簽賬", "您已支付 S$18.50")
+        assertNotNull(sgd)
+        assertEquals("SGD", sgd!!.currency)
+        assertEquals(18.5, sgd.amount, 0.001)
+    }
 }

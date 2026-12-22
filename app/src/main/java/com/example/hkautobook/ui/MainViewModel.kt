@@ -11,7 +11,9 @@ import com.example.hkautobook.service.BookkeepingNotificationService
 import com.example.hkautobook.service.KeepAliveService
 import com.example.hkautobook.service.NotificationProcessResult
 import com.example.hkautobook.util.DuplicateReason
+import com.example.hkautobook.util.ExchangeRateManager
 import com.example.hkautobook.util.PermissionUtils
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -21,6 +23,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.YearMonth
 import java.time.ZoneId
 import java.util.Locale
@@ -28,10 +31,14 @@ import java.util.Locale
 data class MonthlySummary(
     val hkdExpense: Double = 0.0,
     val hkdIncome: Double = 0.0,
+    val convertedHkdExpense: Double = 0.0,
+    val convertedHkdIncome: Double = 0.0,
     val foreignExpenseByCurrency: Map<String, Double> = emptyMap(),
     val foreignIncomeByCurrency: Map<String, Double> = emptyMap()
 ) {
-    val hkdNet: Double get() = hkdIncome - hkdExpense
+    val hasForeignCurrency: Boolean
+        get() = foreignExpenseByCurrency.isNotEmpty() || foreignIncomeByCurrency.isNotEmpty()
+    val hkdNet: Double get() = convertedHkdIncome - convertedHkdExpense
 }
 
 data class PermissionStatus(
@@ -67,7 +74,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
+    private val _isRefreshingFx = MutableStateFlow(false)
+    val isRefreshingFx: StateFlow<Boolean> = _isRefreshingFx.asStateFlow()
+
     private val _lastDeleted = MutableStateFlow<TransactionEntity?>(null)
+
+    val isAutoUpdateFxRates: StateFlow<Boolean> = userPreferences.isAutoUpdateFxRates
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    val cachedFxRates: StateFlow<Map<String, Double>> = userPreferences.cachedFxRates
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ExchangeRateManager.DEFAULT_RATES_PER_HKD)
+
+    val lastFxUpdateMs: StateFlow<Long> = userPreferences.lastFxUpdateMs
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
 
     private val monthTransactions: StateFlow<List<TransactionEntity>> = _selectedMonth
         .flatMapLatest { month ->
@@ -96,34 +115,47 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val monthlySummary: StateFlow<MonthlySummary> = monthTransactions
-        .combine(_selectedMonth) { list, _ ->
-            var hkdExpense = 0.0
-            var hkdIncome = 0.0
-            val foreignExpense = mutableMapOf<String, Double>()
-            val foreignIncome = mutableMapOf<String, Double>()
+    val monthlySummary: StateFlow<MonthlySummary> = combine(
+        monthTransactions,
+        cachedFxRates
+    ) { list, rates ->
+        var hkdExpense = 0.0
+        var hkdIncome = 0.0
+        var convertedExpense = 0.0
+        var convertedIncome = 0.0
+        val foreignExpense = mutableMapOf<String, Double>()
+        val foreignIncome = mutableMapOf<String, Double>()
 
-            for (tx in list) {
-                if (tx.currency.equals("HKD", ignoreCase = true)) {
-                    if (tx.type == TransactionEntity.TYPE_EXPENSE) hkdExpense += tx.amount
-                    else hkdIncome += tx.amount
+        for (tx in list) {
+            if (tx.currency.equals("HKD", ignoreCase = true)) {
+                if (tx.type == TransactionEntity.TYPE_EXPENSE) {
+                    hkdExpense += tx.amount
+                    convertedExpense += tx.amount
                 } else {
-                    val code = tx.currency.uppercase(Locale.ENGLISH)
-                    if (tx.type == TransactionEntity.TYPE_EXPENSE) {
-                        foreignExpense[code] = (foreignExpense[code] ?: 0.0) + tx.amount
-                    } else {
-                        foreignIncome[code] = (foreignIncome[code] ?: 0.0) + tx.amount
-                    }
+                    hkdIncome += tx.amount
+                    convertedIncome += tx.amount
+                }
+            } else {
+                val code = tx.currency.uppercase(Locale.ENGLISH)
+                val hkdEquiv = ExchangeRateManager.convertToHkd(tx.amount, code, rates)
+                if (tx.type == TransactionEntity.TYPE_EXPENSE) {
+                    foreignExpense[code] = (foreignExpense[code] ?: 0.0) + tx.amount
+                    if (hkdEquiv != null) convertedExpense += hkdEquiv
+                } else {
+                    foreignIncome[code] = (foreignIncome[code] ?: 0.0) + tx.amount
+                    if (hkdEquiv != null) convertedIncome += hkdEquiv
                 }
             }
-            MonthlySummary(
-                hkdExpense = hkdExpense,
-                hkdIncome = hkdIncome,
-                foreignExpenseByCurrency = foreignExpense,
-                foreignIncomeByCurrency = foreignIncome
-            )
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MonthlySummary())
+        MonthlySummary(
+            hkdExpense = hkdExpense,
+            hkdIncome = hkdIncome,
+            convertedHkdExpense = convertedExpense,
+            convertedHkdIncome = convertedIncome,
+            foreignExpenseByCurrency = foreignExpense,
+            foreignIncomeByCurrency = foreignIncome
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MonthlySummary())
 
     val rawNotifications: StateFlow<List<RawNotificationEntity>> =
         repository.observeRawNotifications(200)
@@ -145,6 +177,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshPermissions()
         viewModelScope.launch {
             repository.pruneOldRawNotifications()
+        }
+        viewModelScope.launch {
+            maybeRefreshFxRatesIfDue()
         }
     }
 
@@ -290,6 +325,49 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 "已恢復只監聽白名單 App"
             }
+        }
+    }
+
+    fun toggleAutoUpdateFxRates(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferences.setAutoUpdateFxRates(enabled)
+            if (enabled) {
+                maybeRefreshFxRatesIfDue()
+                _message.value = "已開啟每日自動更新匯率"
+            } else {
+                _message.value = "已改為離線模式，沿用最後快取匯率"
+            }
+        }
+    }
+
+    fun refreshFxRatesNow() {
+        if (_isRefreshingFx.value) return
+        viewModelScope.launch {
+            _isRefreshingFx.value = true
+            val result = withContext(Dispatchers.IO) {
+                ExchangeRateManager.fetchLatestRatesPerHkd()
+            }
+            result.onSuccess { rates ->
+                userPreferences.saveCachedFxRates(rates, System.currentTimeMillis())
+                _message.value = "✅ 已更新最新匯率（${rates.size - 1} 種外幣）"
+            }.onFailure { err ->
+                _message.value = "更新匯率失敗（已保留最後快取）：${err.localizedMessage ?: "無網絡"}"
+            }
+            _isRefreshingFx.value = false
+        }
+    }
+
+    private suspend fun maybeRefreshFxRatesIfDue() {
+        if (!userPreferences.isAutoUpdateFxRatesNow()) return
+        val lastUpdate = userPreferences.getLastFxUpdateMsNow()
+        val now = System.currentTimeMillis()
+        if (now - lastUpdate < ExchangeRateManager.REFRESH_INTERVAL_MS) return
+
+        val result = withContext(Dispatchers.IO) {
+            ExchangeRateManager.fetchLatestRatesPerHkd()
+        }
+        result.onSuccess { rates ->
+            userPreferences.saveCachedFxRates(rates, now)
         }
     }
 
