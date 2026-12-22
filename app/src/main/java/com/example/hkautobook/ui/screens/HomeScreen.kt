@@ -61,6 +61,8 @@ fun HomeScreen(
     transactions: List<TransactionEntity>,
     searchQuery: String,
     isNotificationListenerEnabled: Boolean,
+    availableUpdate: com.example.hkautobook.util.UpdateInfo? = null,
+    onUpdateClick: (String) -> Unit = {},
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
@@ -116,6 +118,40 @@ fun HomeScreen(
 
                     if (!isNotificationListenerEnabled) {
                         PermissionBanner(onClick = onOpenSettingsForPermission)
+                    }
+
+                    if (availableUpdate != null) {
+                        Surface(
+                            onClick = { onUpdateClick(availableUpdate.releaseUrl) },
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "發現新版本 ${availableUpdate.tagName}",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                    Text(
+                                        text = "點此前往 GitHub 下載，可直接覆蓋更新保留資料",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                                    )
+                                }
+                                Text(
+                                    text = "更新 ›",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
                     }
 
                     MonthlySummaryCard(

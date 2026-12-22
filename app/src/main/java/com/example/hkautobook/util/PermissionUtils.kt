@@ -87,8 +87,8 @@ object PermissionUtils {
         }
     }
 
-    fun openGitHubReleases(context: Context) {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_RELEASES_URL)).apply {
+    fun openGitHubReleases(context: Context, url: String = GITHUB_RELEASES_URL) {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         runCatching { context.startActivity(intent) }

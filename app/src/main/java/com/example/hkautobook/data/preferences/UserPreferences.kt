@@ -105,6 +105,9 @@ class UserPreferences(private val context: Context) {
         val AUTO_UPDATE_FX_RATES = booleanPreferencesKey("auto_update_fx_rates")
         val CACHED_FX_RATES = stringPreferencesKey("cached_fx_rates")
         val LAST_FX_UPDATE_MS = longPreferencesKey("last_fx_update_ms")
+        val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
+        val AVAILABLE_UPDATE_TAG = stringPreferencesKey("available_update_tag")
+        val AVAILABLE_UPDATE_URL = stringPreferencesKey("available_update_url")
     }
 
     val isListeningEnabled: Flow<Boolean> = context.dataStore.data
@@ -126,6 +129,15 @@ class UserPreferences(private val context: Context) {
 
     val lastFxUpdateMs: Flow<Long> = context.dataStore.data
         .map { prefs -> prefs[Keys.LAST_FX_UPDATE_MS] ?: 0L }
+
+    val lastUpdateCheckMs: Flow<Long> = context.dataStore.data
+        .map { prefs -> prefs[Keys.LAST_UPDATE_CHECK_MS] ?: 0L }
+
+    val availableUpdateTag: Flow<String?> = context.dataStore.data
+        .map { prefs -> prefs[Keys.AVAILABLE_UPDATE_TAG]?.takeIf { it.isNotBlank() } }
+
+    val availableUpdateUrl: Flow<String?> = context.dataStore.data
+        .map { prefs -> prefs[Keys.AVAILABLE_UPDATE_URL]?.takeIf { it.isNotBlank() } }
 
     val enabledPackages: Flow<Set<String>> = context.dataStore.data
         .map { prefs ->
@@ -164,6 +176,26 @@ class UserPreferences(private val context: Context) {
         }
     }
 
+    suspend fun saveUpdateCheckResult(checkedAtMs: Long, tagName: String?, releaseUrl: String?) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.LAST_UPDATE_CHECK_MS] = checkedAtMs
+            if (!tagName.isNullOrBlank() && !releaseUrl.isNullOrBlank()) {
+                prefs[Keys.AVAILABLE_UPDATE_TAG] = tagName
+                prefs[Keys.AVAILABLE_UPDATE_URL] = releaseUrl
+            } else {
+                prefs.remove(Keys.AVAILABLE_UPDATE_TAG)
+                prefs.remove(Keys.AVAILABLE_UPDATE_URL)
+            }
+        }
+    }
+
+    suspend fun clearAvailableUpdate() {
+        context.dataStore.edit { prefs ->
+            prefs.remove(Keys.AVAILABLE_UPDATE_TAG)
+            prefs.remove(Keys.AVAILABLE_UPDATE_URL)
+        }
+    }
+
     suspend fun setPackageEnabled(packageName: String, enabled: Boolean) {
         context.dataStore.edit { prefs ->
             val base = prefs[Keys.ENABLED_PACKAGES]?.let { DefaultWhitelistApps.migratePackages(it) }
@@ -198,4 +230,6 @@ class UserPreferences(private val context: Context) {
     suspend fun isAutoUpdateFxRatesNow(): Boolean = isAutoUpdateFxRates.first()
 
     suspend fun getLastFxUpdateMsNow(): Long = lastFxUpdateMs.first()
+
+    suspend fun getLastUpdateCheckMsNow(): Long = lastUpdateCheckMs.first()
 }

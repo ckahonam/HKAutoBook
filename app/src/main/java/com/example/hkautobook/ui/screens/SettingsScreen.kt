@@ -77,12 +77,17 @@ fun SettingsScreen(
     cachedFxRates: Map<String, Double>,
     lastFxUpdateMs: Long,
     isRefreshingFx: Boolean,
+    currentVersionName: String,
+    availableUpdate: com.example.hkautobook.util.UpdateInfo?,
+    isCheckingUpdate: Boolean,
+    lastUpdateCheckMs: Long,
     enabledPackages: Set<String>,
     onToggleListening: (Boolean) -> Unit,
     onToggleKeepAlive: (Boolean) -> Unit,
     onToggleAllowAllApps: (Boolean) -> Unit,
     onToggleAutoUpdateFxRates: (Boolean) -> Unit,
     onRefreshFxRatesNow: () -> Unit,
+    onCheckForUpdatesNow: () -> Unit,
     onTogglePackage: (String, Boolean) -> Unit,
     onResetWhitelist: () -> Unit,
     onExportCsvClick: () -> Unit,
@@ -444,16 +449,67 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("匯出 CSV 備份（Google Sheets 兼容）")
                 }
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedButton(
-                    onClick = { PermissionUtils.openGitHubReleases(context) },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("前往 GitHub 檢查更新")
+                HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+                val checkLabel = if (lastUpdateCheckMs > 0L) {
+                    "上次檢查：" + Instant.ofEpochMilli(lastUpdateCheckMs)
+                        .atZone(ZoneId.systemDefault())
+                        .format(fxDateFormatter)
+                } else {
+                    "尚未檢查更新（開啟 App 每日自動檢查一次）"
                 }
+                Text(
+                    text = "目前版本：v$currentVersionName",
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = checkLabel,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Spacer(modifier = Modifier.height(8.dp))
+                if (availableUpdate != null) {
+                    Button(
+                        onClick = { PermissionUtils.openGitHubReleases(context, availableUpdate.releaseUrl) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("下載新版本 ${availableUpdate.tagName}")
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onCheckForUpdatesNow,
+                        enabled = !isCheckingUpdate,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(if (isCheckingUpdate) "檢查中..." else "立即檢查更新")
+                    }
+                    OutlinedButton(
+                        onClick = { PermissionUtils.openGitHubReleases(context) },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Releases")
+                    }
+                }
+                HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
                 OutlinedButton(
                     onClick = { showClearDialog = true },
                     colors = ButtonDefaults.outlinedButtonColors(

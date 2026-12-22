@@ -10,9 +10,11 @@ import com.example.hkautobook.parser.rules.GenericAmountParser
 import com.example.hkautobook.service.BookkeepingNotificationService
 import com.example.hkautobook.service.KeepAliveService
 import com.example.hkautobook.service.NotificationProcessResult
+import com.example.hkautobook.util.AppUpdateChecker
 import com.example.hkautobook.util.DuplicateReason
 import com.example.hkautobook.util.ExchangeRateManager
 import com.example.hkautobook.util.PermissionUtils
+import com.example.hkautobook.util.UpdateInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -170,6 +172,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val isAllowAllApps: StateFlow<Boolean> = userPreferences.isAllowAllApps
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
+    val currentVersionName: String = runCatching {
+        app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: "0.0.0"
+    }.getOrDefault("0.0.0")
+
+    private val _isCheckingUpdate = MutableStateFlow(false)
+    val isCheckingUpdate: StateFlow<Boolean> = _isCheckingUpdate.asStateFlow()
+
+    val lastUpdateCheckMs: StateFlow<Long> = userPreferences.lastUpdateCheckMs
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
+
+    val availableUpdate: StateFlow<UpdateInfo?> = combine(
+        userPreferences.availableUpdateTag,
+        userPreferences.availableUpdateUrl
+    ) { tag, url ->
+        if (tag.isNullOrBlank() || url.isNullOrBlank()) {
+            null
+        } else if (AppUpdateChecker.compareVersions(tag, currentVersionName) > 0) {
+            UpdateInfo(
+                tagName = tag,
+                versionName = AppUpdateChecker.normalizeVersion(tag),
+                releaseUrl = url
+            )
+        } else {
+            null
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     val enabledPackages: StateFlow<Set<String>> = userPreferences.enabledPackages
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
@@ -180,6 +209,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             maybeRefreshFxRatesIfDue()
+        }
+        viewModelScope.launch {
+            maybeCheckForUpdatesIfDue()
         }
     }
 
@@ -368,6 +400,49 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         result.onSuccess { rates ->
             userPreferences.saveCachedFxRates(rates, now)
+        }
+    }
+
+    fun checkForUpdatesNow() {
+        if (_isCheckingUpdate.value) return
+        viewModelScope.launch {
+            _isCheckingUpdate.value = true
+            val now = System.currentTimeMillis()
+            val result = withContext(Dispatchers.IO) {
+                AppUpdateChecker.checkForUpdate(currentVersionName)
+            }
+            result.onSuccess { update ->
+                userPreferences.saveUpdateCheckResult(
+                    checkedAtMs = now,
+                    tagName = update?.tagName,
+                    releaseUrl = update?.releaseUrl
+                )
+                _message.value = if (update != null) {
+                    "🎉 發現新版本 ${update.tagName}！可點按按鈕前往下載"
+                } else {
+                    "✅ 已是最新版本 (v$currentVersionName)"
+                }
+            }.onFailure { err ->
+                _message.value = "檢查更新失敗：${err.localizedMessage ?: "無網絡"}"
+            }
+            _isCheckingUpdate.value = false
+        }
+    }
+
+    private suspend fun maybeCheckForUpdatesIfDue() {
+        val lastCheck = userPreferences.getLastUpdateCheckMsNow()
+        val now = System.currentTimeMillis()
+        if (now - lastCheck < AppUpdateChecker.CHECK_INTERVAL_MS) return
+
+        val result = withContext(Dispatchers.IO) {
+            AppUpdateChecker.checkForUpdate(currentVersionName)
+        }
+        result.onSuccess { update ->
+            userPreferences.saveUpdateCheckResult(
+                checkedAtMs = now,
+                tagName = update?.tagName,
+                releaseUrl = update?.releaseUrl
+            )
         }
     }
 
