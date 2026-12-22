@@ -77,7 +77,7 @@ fun DebugLogScreen(
                     style = MaterialTheme.typography.headlineMedium
                 )
                 Text(
-                    text = "僅顯示已啟用白名單的原始通知，方便測試 Samsung Wallet、雲閃付雙幣與去重邏輯，或複製未辨識通知以擴充 Regex。",
+                    text = "僅自動保留最近 30 日原始通知（正式記帳紀錄永久保存），畫面顯示最新 200 筆，方便除錯與擴充 Regex。",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

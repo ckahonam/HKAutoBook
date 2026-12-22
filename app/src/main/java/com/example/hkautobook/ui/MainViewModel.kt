@@ -143,6 +143,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         refreshPermissions()
+        viewModelScope.launch {
+            repository.pruneOldRawNotifications()
+        }
     }
 
     fun refreshPermissions() {

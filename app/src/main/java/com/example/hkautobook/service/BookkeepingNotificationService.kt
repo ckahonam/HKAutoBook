@@ -97,6 +97,14 @@ class BookkeepingNotificationService : NotificationListenerService() {
                 text = text,
                 timestamp = timestamp
             )
+            maybePruneOldRawLogs(app.repository, timestamp)
+        }
+    }
+
+    private suspend fun maybePruneOldRawLogs(repository: TransactionRepository, nowMs: Long) {
+        if (nowMs - lastPruneTimestampMs >= PRUNE_INTERVAL_MS) {
+            lastPruneTimestampMs = nowMs
+            runCatching { repository.pruneOldRawNotifications(nowMs) }
         }
     }
 
@@ -116,6 +124,11 @@ class BookkeepingNotificationService : NotificationListenerService() {
 
     companion object {
         private const val TAG = "HKAutoBookNLS"
+        private const val PRUNE_INTERVAL_MS = 24L * 60L * 60L * 1000L
+
+        @Volatile
+        private var lastPruneTimestampMs: Long = 0L
+
         private val IGNORED_SYSTEM_PACKAGES = setOf(
             "android",
             "com.android.systemui"

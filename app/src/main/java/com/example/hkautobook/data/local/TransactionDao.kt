@@ -79,6 +79,9 @@ interface TransactionDao {
     @Query("DELETE FROM raw_notifications WHERE id = :id")
     suspend fun deleteRawNotificationById(id: Long)
 
+    @Query("DELETE FROM raw_notifications WHERE timestamp < :cutoffMs")
+    suspend fun deleteRawNotificationsOlderThan(cutoffMs: Long): Int
+
     @Query("DELETE FROM raw_notifications")
     suspend fun deleteAllRawNotifications()
 
