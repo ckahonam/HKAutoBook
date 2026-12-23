@@ -193,20 +193,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _isCheckingUpdate = MutableStateFlow(false)
     val isCheckingUpdate: StateFlow<Boolean> = _isCheckingUpdate.asStateFlow()
 
+    private val _updateDownloadProgress = MutableStateFlow<Int?>(null)
+    val updateDownloadProgress: StateFlow<Int?> = _updateDownloadProgress.asStateFlow()
+
     val lastUpdateCheckMs: StateFlow<Long> = userPreferences.lastUpdateCheckMs
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
 
     val availableUpdate: StateFlow<UpdateInfo?> = combine(
         userPreferences.availableUpdateTag,
-        userPreferences.availableUpdateUrl
-    ) { tag, url ->
+        userPreferences.availableUpdateUrl,
+        userPreferences.availableUpdateApkUrl
+    ) { tag, url, apkUrl ->
         if (tag.isNullOrBlank() || url.isNullOrBlank()) {
             null
         } else if (AppUpdateChecker.compareVersions(tag, currentVersionName) > 0) {
             UpdateInfo(
                 tagName = tag,
                 versionName = AppUpdateChecker.normalizeVersion(tag),
-                releaseUrl = url
+                releaseUrl = url,
+                apkDownloadUrl = apkUrl
             )
         } else {
             null
@@ -218,6 +223,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         refreshPermissions()
+        viewModelScope.launch(Dispatchers.IO) {
+            AppUpdateChecker.cleanupDownloadedApks(app)
+        }
         viewModelScope.launch {
             repository.pruneOldRawNotifications()
         }
@@ -457,10 +465,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 userPreferences.saveUpdateCheckResult(
                     checkedAtMs = now,
                     tagName = update?.tagName,
-                    releaseUrl = update?.releaseUrl
+                    releaseUrl = update?.releaseUrl,
+                    apkDownloadUrl = update?.apkDownloadUrl
                 )
                 _message.value = if (update != null) {
-                    "🎉 發現新版本 ${update.tagName}！可點按按鈕前往下載"
+                    "🎉 發現新版本 ${update.tagName}！可直接喺 App 內下載更新"
                 } else {
                     "✅ 已是最新版本 (v$currentVersionName)"
                 }
@@ -468,6 +477,53 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _message.value = "檢查更新失敗：${err.localizedMessage ?: "無網絡"}"
             }
             _isCheckingUpdate.value = false
+        }
+    }
+
+    fun downloadAndInstallUpdate(update: UpdateInfo) {
+        if (_updateDownloadProgress.value != null) return
+
+        if (!AppUpdateChecker.canInstallPackages(app)) {
+            AppUpdateChecker.openUnknownSourcesSettings(app)
+            _message.value = "請先開啟「允許來自此來源」，再返嚟撳一次更新"
+            return
+        }
+
+        viewModelScope.launch {
+            _updateDownloadProgress.value = 0
+            try {
+                val apkUrl = if (!update.apkDownloadUrl.isNullOrBlank()) {
+                    update.apkDownloadUrl
+                } else {
+                    val refreshed = withContext(Dispatchers.IO) {
+                        AppUpdateChecker.checkForUpdate(currentVersionName).getOrNull()
+                    }
+                    refreshed?.apkDownloadUrl
+                }
+
+                if (apkUrl.isNullOrBlank()) {
+                    PermissionUtils.openGitHubReleases(app, update.releaseUrl)
+                    _message.value = "搵唔到 APK 直接下載連結，已為你開啟 GitHub Releases 頁面"
+                    return@launch
+                }
+
+                val downloadResult = withContext(Dispatchers.IO) {
+                    AppUpdateChecker.downloadApk(app, apkUrl) { percent ->
+                        _updateDownloadProgress.value = percent
+                    }
+                }
+
+                downloadResult.onSuccess { apkFile ->
+                    val launchResult = AppUpdateChecker.launchApkInstaller(app, apkFile)
+                    launchResult.onFailure { err ->
+                        _message.value = "未能開啟系統安裝器：${err.localizedMessage ?: "請手動從 Releases 安裝"}"
+                    }
+                }.onFailure { err ->
+                    _message.value = "下載更新失敗：${err.localizedMessage ?: "網絡錯誤"}"
+                }
+            } finally {
+                _updateDownloadProgress.value = null
+            }
         }
     }
 
@@ -483,7 +539,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             userPreferences.saveUpdateCheckResult(
                 checkedAtMs = now,
                 tagName = update?.tagName,
-                releaseUrl = update?.releaseUrl
+                releaseUrl = update?.releaseUrl,
+                apkDownloadUrl = update?.apkDownloadUrl
             )
         }
     }

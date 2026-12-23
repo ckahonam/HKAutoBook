@@ -68,6 +68,7 @@ fun AppNavigation(
     val lastFxUpdateMs by viewModel.lastFxUpdateMs.collectAsState()
     val isRefreshingFx by viewModel.isRefreshingFx.collectAsState()
     val availableUpdate by viewModel.availableUpdate.collectAsState()
+    val updateDownloadProgress by viewModel.updateDownloadProgress.collectAsState()
     val isCheckingUpdate by viewModel.isCheckingUpdate.collectAsState()
     val lastUpdateCheckMs by viewModel.lastUpdateCheckMs.collectAsState()
     val enabledPackages by viewModel.enabledPackages.collectAsState()
@@ -107,7 +108,6 @@ fun AppNavigation(
         when (currentTab) {
             AppTab.HOME -> {
                 androidx.compose.foundation.layout.Box(modifier = contentModifier) {
-                    val context = androidx.compose.ui.platform.LocalContext.current
                     HomeScreen(
                         selectedMonth = selectedMonth,
                         summary = summary,
@@ -115,7 +115,8 @@ fun AppNavigation(
                         searchQuery = searchQuery,
                         isNotificationListenerEnabled = permissionStatus.notificationListenerGranted,
                         availableUpdate = availableUpdate,
-                        onUpdateClick = { url -> com.example.hkautobook.util.PermissionUtils.openGitHubReleases(context, url) },
+                        updateDownloadProgress = updateDownloadProgress,
+                        onInstallUpdateClick = viewModel::downloadAndInstallUpdate,
                         onPreviousMonth = viewModel::previousMonth,
                         onNextMonth = viewModel::nextMonth,
                         onSearchQueryChange = viewModel::setSearchQuery,
@@ -178,6 +179,7 @@ fun AppNavigation(
                         isRefreshingFx = isRefreshingFx,
                         currentVersionName = viewModel.currentVersionName,
                         availableUpdate = availableUpdate,
+                        updateDownloadProgress = updateDownloadProgress,
                         isCheckingUpdate = isCheckingUpdate,
                         lastUpdateCheckMs = lastUpdateCheckMs,
                         enabledPackages = enabledPackages,
@@ -189,6 +191,7 @@ fun AppNavigation(
                         onToggleAutoUpdateFxRates = viewModel::toggleAutoUpdateFxRates,
                         onRefreshFxRatesNow = viewModel::refreshFxRatesNow,
                         onCheckForUpdatesNow = viewModel::checkForUpdatesNow,
+                        onInstallUpdateClick = viewModel::downloadAndInstallUpdate,
                         onTogglePackage = viewModel::togglePackage,
                         onResetWhitelist = viewModel::resetWhitelist,
                         onExportCsvClick = onExportCsvClick,

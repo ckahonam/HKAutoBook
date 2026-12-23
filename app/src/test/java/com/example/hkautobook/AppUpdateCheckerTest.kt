@@ -2,6 +2,7 @@ package com.example.hkautobook
 
 import com.example.hkautobook.util.AppUpdateChecker
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -66,5 +67,17 @@ class AppUpdateCheckerTest {
             "https://github.com/ckahonam/HKAutoBook/releases/download/v1.0.9-debug/app-debug.apk",
             latest.apkDownloadUrl
         )
+    }
+
+    @Test
+    fun `isValidApkHeader accepts ZIP magic bytes and rejects HTML or truncated data`() {
+        val validApk = byteArrayOf(0x50, 0x4B, 0x03, 0x04)
+        val htmlBytes = "<htm".toByteArray(Charsets.UTF_8)
+        val shortBytes = byteArrayOf(0x50, 0x4B)
+
+        assertTrue(AppUpdateChecker.isValidApkHeader(validApk, validApk.size))
+        assertFalse(AppUpdateChecker.isValidApkHeader(htmlBytes, htmlBytes.size))
+        assertFalse(AppUpdateChecker.isValidApkHeader(shortBytes, shortBytes.size))
+        assertFalse(AppUpdateChecker.isValidApkHeader(ByteArray(0), 0))
     }
 }

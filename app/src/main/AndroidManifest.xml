@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- 僅於「每日自動更新匯率」開啟時讀取公開匯率表 (open.er-api.com)；記帳資料與銀行通知 100% 留存本地，絕不上傳 -->
+    <!-- 僅於「每日自動更新匯率」與「App 內更新檢查/下載」使用；記帳資料與銀行通知 100% 留存本地，絕不上傳 -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 允許於 App 內下載新版 APK 後喚起系統安裝器直接覆蓋更新 -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- 開機後檢查權限與恢復前台保活服務 -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -60,6 +62,17 @@
             android:name=".service.KeepAliveCheckReceiver"
             android:enabled="true"
             android:exported="false" />
+
+        <!-- 安全分享 App 內下載的新版 APK 予系統安裝器 -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
         <!-- 開機與 App 更新後檢查狀態與恢復監聽 -->
         <receiver

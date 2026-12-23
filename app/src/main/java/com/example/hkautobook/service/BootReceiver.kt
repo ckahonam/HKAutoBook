@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.example.hkautobook.HKAutoBookApp
+import com.example.hkautobook.util.AppUpdateChecker
 import com.example.hkautobook.util.PermissionUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +24,9 @@ class BootReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
+                if (action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+                    AppUpdateChecker.cleanupDownloadedApks(context)
+                }
                 val app = context.applicationContext as? HKAutoBookApp ?: return@launch
                 val listeningEnabled = app.userPreferences.isListeningEnabledNow()
                 val keepAliveEnabled = app.userPreferences.isKeepAliveEnabledNow()

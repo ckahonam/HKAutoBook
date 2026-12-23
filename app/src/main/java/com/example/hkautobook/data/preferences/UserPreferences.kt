@@ -109,6 +109,7 @@ class UserPreferences(private val context: Context) {
         val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
         val AVAILABLE_UPDATE_TAG = stringPreferencesKey("available_update_tag")
         val AVAILABLE_UPDATE_URL = stringPreferencesKey("available_update_url")
+        val AVAILABLE_UPDATE_APK_URL = stringPreferencesKey("available_update_apk_url")
         val KEEP_ALIVE_RESTORE_HOURS = intPreferencesKey("keep_alive_restore_hours")
         val TREAT_TOPUP_AS_TRANSFER = booleanPreferencesKey("treat_topup_as_transfer")
     }
@@ -147,6 +148,9 @@ class UserPreferences(private val context: Context) {
 
     val availableUpdateUrl: Flow<String?> = context.dataStore.data
         .map { prefs -> prefs[Keys.AVAILABLE_UPDATE_URL]?.takeIf { it.isNotBlank() } }
+
+    val availableUpdateApkUrl: Flow<String?> = context.dataStore.data
+        .map { prefs -> prefs[Keys.AVAILABLE_UPDATE_APK_URL]?.takeIf { it.isNotBlank() } }
 
     val enabledPackages: Flow<Set<String>> = context.dataStore.data
         .map { prefs ->
@@ -197,15 +201,26 @@ class UserPreferences(private val context: Context) {
         }
     }
 
-    suspend fun saveUpdateCheckResult(checkedAtMs: Long, tagName: String?, releaseUrl: String?) {
+    suspend fun saveUpdateCheckResult(
+        checkedAtMs: Long,
+        tagName: String?,
+        releaseUrl: String?,
+        apkDownloadUrl: String?
+    ) {
         context.dataStore.edit { prefs ->
             prefs[Keys.LAST_UPDATE_CHECK_MS] = checkedAtMs
             if (!tagName.isNullOrBlank() && !releaseUrl.isNullOrBlank()) {
                 prefs[Keys.AVAILABLE_UPDATE_TAG] = tagName
                 prefs[Keys.AVAILABLE_UPDATE_URL] = releaseUrl
+                if (!apkDownloadUrl.isNullOrBlank()) {
+                    prefs[Keys.AVAILABLE_UPDATE_APK_URL] = apkDownloadUrl
+                } else {
+                    prefs.remove(Keys.AVAILABLE_UPDATE_APK_URL)
+                }
             } else {
                 prefs.remove(Keys.AVAILABLE_UPDATE_TAG)
                 prefs.remove(Keys.AVAILABLE_UPDATE_URL)
+                prefs.remove(Keys.AVAILABLE_UPDATE_APK_URL)
             }
         }
     }
@@ -214,6 +229,7 @@ class UserPreferences(private val context: Context) {
         context.dataStore.edit { prefs ->
             prefs.remove(Keys.AVAILABLE_UPDATE_TAG)
             prefs.remove(Keys.AVAILABLE_UPDATE_URL)
+            prefs.remove(Keys.AVAILABLE_UPDATE_APK_URL)
         }
     }
 

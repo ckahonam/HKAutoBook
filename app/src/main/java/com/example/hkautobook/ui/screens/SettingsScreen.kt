@@ -39,6 +39,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -64,6 +65,7 @@ import com.example.hkautobook.ui.theme.WarningAmber
 import com.example.hkautobook.ui.theme.WarningAmberDark
 import com.example.hkautobook.util.ExchangeRateManager
 import com.example.hkautobook.util.PermissionUtils
+import com.example.hkautobook.util.UpdateInfo
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -83,7 +85,8 @@ fun SettingsScreen(
     lastFxUpdateMs: Long,
     isRefreshingFx: Boolean,
     currentVersionName: String,
-    availableUpdate: com.example.hkautobook.util.UpdateInfo?,
+    availableUpdate: UpdateInfo?,
+    updateDownloadProgress: Int?,
     isCheckingUpdate: Boolean,
     lastUpdateCheckMs: Long,
     enabledPackages: Set<String>,
@@ -95,6 +98,7 @@ fun SettingsScreen(
     onToggleAutoUpdateFxRates: (Boolean) -> Unit,
     onRefreshFxRatesNow: () -> Unit,
     onCheckForUpdatesNow: () -> Unit,
+    onInstallUpdateClick: (UpdateInfo) -> Unit,
     onTogglePackage: (String, Boolean) -> Unit,
     onResetWhitelist: () -> Unit,
     onExportCsvClick: () -> Unit,
@@ -506,13 +510,28 @@ fun SettingsScreen(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 if (availableUpdate != null) {
+                    val isDownloading = updateDownloadProgress != null
                     Button(
-                        onClick = { PermissionUtils.openGitHubReleases(context, availableUpdate.releaseUrl) },
+                        onClick = { onInstallUpdateClick(availableUpdate) },
+                        enabled = !isDownloading,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null)
+                        Icon(Icons.Rounded.FileDownload, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("下載新版本 ${availableUpdate.tagName}")
+                        Text(
+                            if (isDownloading) {
+                                "正在下載更新 ${updateDownloadProgress}%..."
+                            } else {
+                                "立即下載並更新 ${availableUpdate.tagName}"
+                            }
+                        )
+                    }
+                    if (updateDownloadProgress != null) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        LinearProgressIndicator(
+                            progress = { (updateDownloadProgress / 100f).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                 }
