@@ -80,4 +80,14 @@ class AppUpdateCheckerTest {
         assertFalse(AppUpdateChecker.isValidApkHeader(shortBytes, shortBytes.size))
         assertFalse(AppUpdateChecker.isValidApkHeader(ByteArray(0), 0))
     }
+
+    @Test
+    fun `shouldNotifyForTag notifies once per unique non-blank release tag`() {
+        assertTrue(AppUpdateChecker.shouldNotifyForTag("v1.0.12-debug", null))
+        assertTrue(AppUpdateChecker.shouldNotifyForTag("v1.0.12-debug", "v1.0.11-debug"))
+        assertFalse(AppUpdateChecker.shouldNotifyForTag("v1.0.12-debug", "v1.0.12-debug"))
+        assertFalse(AppUpdateChecker.shouldNotifyForTag("v1.0.12-debug", "V1.0.12-DEBUG"))
+        assertFalse(AppUpdateChecker.shouldNotifyForTag("", "v1.0.11-debug"))
+        assertFalse(AppUpdateChecker.shouldNotifyForTag(null, null))
+    }
 }

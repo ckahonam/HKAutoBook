@@ -18,6 +18,7 @@ import com.example.hkautobook.service.KeepAliveService
 import com.example.hkautobook.ui.MainViewModel
 import com.example.hkautobook.ui.navigation.AppNavigation
 import com.example.hkautobook.ui.theme.HKAutoBookTheme
+import com.example.hkautobook.util.AppUpdateChecker
 import com.example.hkautobook.util.CsvExporter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -27,6 +28,7 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: MainViewModel by viewModels()
     private var quickAddRequestId by mutableIntStateOf(0)
+    private var openUpdateRequestId by mutableIntStateOf(0)
 
     private val createCsvLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument("text/csv")
@@ -47,7 +49,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        handleQuickAddIntent(intent)
+        handleLaunchAction(intent)
         enableEdgeToEdge()
         setContent {
             HKAutoBookTheme {
@@ -56,6 +58,8 @@ class MainActivity : ComponentActivity() {
                         viewModel = viewModel,
                         quickAddRequestId = quickAddRequestId,
                         onQuickAddHandled = { quickAddRequestId = 0 },
+                        openUpdateRequestId = openUpdateRequestId,
+                        onOpenUpdateHandled = { openUpdateRequestId = 0 },
                         onExportCsvClick = {
                             createCsvLauncher.launch(CsvExporter.suggestFileName())
                         }
@@ -68,14 +72,20 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleQuickAddIntent(intent)
+        handleLaunchAction(intent)
     }
 
-    private fun handleQuickAddIntent(intent: Intent?) {
-        if (intent?.action == KeepAliveService.ACTION_QUICK_ADD) {
-            quickAddRequestId += 1
-            // 清除 action，避免旋轉螢幕等重建事件重複彈出
-            intent.action = null
+    private fun handleLaunchAction(intent: Intent?) {
+        when (intent?.action) {
+            KeepAliveService.ACTION_QUICK_ADD -> {
+                quickAddRequestId += 1
+                // 清除 action，避免旋轉螢幕等重建事件重複彈出
+                intent.action = null
+            }
+            AppUpdateChecker.ACTION_OPEN_UPDATE -> {
+                openUpdateRequestId += 1
+                intent.action = null
+            }
         }
     }
 

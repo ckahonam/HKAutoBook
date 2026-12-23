@@ -196,6 +196,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _updateDownloadProgress = MutableStateFlow<Int?>(null)
     val updateDownloadProgress: StateFlow<Int?> = _updateDownloadProgress.asStateFlow()
 
+    val isNotifyAppUpdates: StateFlow<Boolean> = userPreferences.isNotifyAppUpdates
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
     val lastUpdateCheckMs: StateFlow<Long> = userPreferences.lastUpdateCheckMs
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
 
@@ -225,6 +228,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshPermissions()
         viewModelScope.launch(Dispatchers.IO) {
             AppUpdateChecker.cleanupDownloadedApks(app)
+            val notifyEnabled = userPreferences.isNotifyAppUpdatesNow()
+            AppUpdateChecker.scheduleBackgroundUpdateCheck(app, notifyEnabled)
         }
         viewModelScope.launch {
             repository.pruneOldRawNotifications()
@@ -450,6 +455,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         result.onSuccess { rates ->
             userPreferences.saveCachedFxRates(rates, now)
+        }
+    }
+
+    fun toggleNotifyAppUpdates(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferences.setNotifyAppUpdates(enabled)
+            AppUpdateChecker.scheduleBackgroundUpdateCheck(app, enabled)
+            _message.value = if (enabled) {
+                "已開啟：每 12 小時背景檢查新版本並發送通知"
+            } else {
+                "已關閉背景更新通知（仍會於開啟 App 時每日檢查）"
+            }
         }
     }
 

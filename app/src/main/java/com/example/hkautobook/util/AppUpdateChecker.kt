@@ -1,10 +1,19 @@
 package com.example.hkautobook.util
 
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.Settings
+import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
+import com.example.hkautobook.MainActivity
+import com.example.hkautobook.R
+import com.example.hkautobook.service.UpdateCheckReceiver
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -19,8 +28,8 @@ data class UpdateInfo(
 )
 
 /**
- * 透過公開 GitHub Releases API 檢查新版本（支援 prerelease 如 v1.0.11-debug），
- * 並支援於 App 內直接下載 APK 及喚起系統安裝器覆蓋更新。
+ * 透過公開 GitHub Releases API 檢查新版本（支援 prerelease 如 v1.0.12-debug），
+ * 支援背景定期檢查並發出一次性新版本通知、於 App 內直接下載 APK 及喚起系統安裝器覆蓋更新。
  * 以純 Kotlin 實作 JSON 解析，確保可在 JVM 單元測試環境直接驗證。
  */
 object AppUpdateChecker {
@@ -29,7 +38,13 @@ object AppUpdateChecker {
         "https://api.github.com/repos/ckahonam/HKAutoBook/releases?per_page=10"
     const val RELEASES_PAGE_URL =
         "https://github.com/ckahonam/HKAutoBook/releases"
-    const val CHECK_INTERVAL_MS: Long = 24L * 60L * 60L * 1000L // 每日最多自動檢查一次
+    const val CHECK_INTERVAL_MS: Long = 24L * 60L * 60L * 1000L // 開啟 App 每日最多自動檢查一次
+    const val BACKGROUND_CHECK_INTERVAL_MS: Long = 12L * 60L * 60L * 1000L // 背景每 12 小時檢查一次
+    const val UPDATE_CHANNEL_ID = "hk_autobook_updates"
+    const val UPDATE_NOTIFICATION_ID = 1002
+    const val ACTION_OPEN_UPDATE = "com.example.hkautobook.action.OPEN_UPDATE"
+    private const val REQUEST_CODE_OPEN_UPDATE = 10
+    private const val REQUEST_CODE_BG_UPDATE_ALARM = 11
     private const val UPDATES_DIR = "updates"
     private const val UPDATE_APK_NAME = "HKAutoBook-update.apk"
 
@@ -217,6 +232,77 @@ object AppUpdateChecker {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(intent)
+    }
+
+    fun shouldNotifyForTag(updateTag: String?, lastNotifiedTag: String?): Boolean {
+        val cleanTag = updateTag?.trim().orEmpty()
+        if (cleanTag.isBlank()) return false
+        return !cleanTag.equals(lastNotifiedTag?.trim(), ignoreCase = true)
+    }
+
+    fun scheduleBackgroundUpdateCheck(context: Context, enabled: Boolean) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val intent = Intent(context, UpdateCheckReceiver::class.java).apply {
+            action = UpdateCheckReceiver.ACTION_CHECK_APP_UPDATE
+        }
+        val pendingIntent = PendingIntent.getBroadcast(
+            context,
+            REQUEST_CODE_BG_UPDATE_ALARM,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        alarmManager.cancel(pendingIntent)
+        if (!enabled) return
+
+        val triggerAt = SystemClock.elapsedRealtime() + BACKGROUND_CHECK_INTERVAL_MS
+        alarmManager.setInexactRepeating(
+            AlarmManager.ELAPSED_REALTIME,
+            triggerAt,
+            BACKGROUND_CHECK_INTERVAL_MS,
+            pendingIntent
+        )
+    }
+
+    fun showUpdateAvailableNotification(context: Context, update: UpdateInfo): Boolean {
+        if (!PermissionUtils.isPostNotificationsGranted(context)) return false
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            ?: return false
+
+        if (manager.getNotificationChannel(UPDATE_CHANNEL_ID) == null) {
+            val channel = NotificationChannel(
+                UPDATE_CHANNEL_ID,
+                context.getString(R.string.update_channel_name),
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = context.getString(R.string.update_channel_desc)
+            }
+            manager.createNotificationChannel(channel)
+        }
+
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            action = ACTION_OPEN_UPDATE
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            REQUEST_CODE_OPEN_UPDATE,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(context, UPDATE_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_bookkeeping)
+            .setContentTitle("發現新版本 ${update.tagName}")
+            .setContentText("點此開啟「自動記帳Assistant」直接下載更新，保留所有資料")
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .build()
+
+        return runCatching {
+            manager.notify(UPDATE_NOTIFICATION_ID, notification)
+            true
+        }.getOrDefault(false)
     }
 
     private fun extractTopLevelString(jsonObj: String, key: String): String? {

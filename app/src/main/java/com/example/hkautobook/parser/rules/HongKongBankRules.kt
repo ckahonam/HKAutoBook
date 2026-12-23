@@ -31,6 +31,36 @@ object HongKongBankRules {
         "餘額查詢", "結餘查詢", "結餘提示", "balance inquiry", "account balance alert"
     )
 
+    // 交易失敗 / 未能過數 / 被拒 / 餘額不足 排除關鍵字
+    private val FAILED_TRANSACTION_KEYWORDS = listOf(
+        "失敗", "失败", "未有過數", "未有成功", "未成功", "不成功", "並未成功",
+        "被拒", "被拒絕", "已拒絕", "拒絕交易", "拒付", "未獲授權", "未獲批准", "不獲批准", "未批核",
+        "彈票", "退票",
+        "餘額不足", "結餘不足", "存款不足", "資金不足", "信用額不足", "額度不足", "餘額不夠", "超出信用額",
+        "已中止", "已終止", "已撤銷", "已失效", "交易無效", "付款無效", "轉帳無效", "轉賬無效",
+        "failed", "failure", "unsuccessful", "not successful", "declined", "rejected",
+        "not processed", "could not process", "could not be processed", "couldn't process", "couldn't be processed",
+        "unable to process", "unable to complete", "unable to transfer", "unable to pay", "unable to charge",
+        "could not be completed", "couldn't be completed", "cannot be processed", "cannot be completed",
+        "not completed", "not approved", "not authorised", "not authorized", "unauthorised", "unauthorized",
+        "insufficient funds", "insufficient balance", "bounced", "dishonoured", "dishonored"
+    )
+
+    // 精準匹配「未能過數 / 無法完成 / 未能自動轉帳」等句式，避免誤殺銀行安全頁尾「如您未能識別此交易」
+    private val FAILED_ZH_REGEX = Regex(
+        """(?:未能|無法|无法)(?:成功|即時|如期|自動|顺利|順利|正常|繼續|暫時|為您|為你|幫你|幫您)?(?:過數|过数|過帳|過賬|轉帳|轉賬|转账|自動轉帳|自動轉賬|付款|支付|扣帳|扣賬|扣款|扣除|增值|完成|處理|处理|成功|進行|授權|執行|收到|收款|存入|入帳|入賬|兌現|繳費|繳付|還款|過戶|辦妥)"""
+    )
+
+    // 取消類通知（若同時含「退款 / 退回 / refund」，則屬真實退款收入，不應排除）
+    private val CANCELLED_TRANSACTION_KEYWORDS = listOf(
+        "已取消", "取消交易", "交易取消", "付款取消", "轉帳取消", "轉賬取消",
+        "過數取消", "取消付款", "取消轉帳", "取消轉賬", "取消扣帳", "cancelled", "canceled"
+    )
+
+    private val REFUND_ALLOW_KEYWORDS = listOf(
+        "退款", "退回", "refund", "refunded"
+    )
+
     // 明確交易動作（用於排除非交易純宣傳/聊天/優惠通知）
     private val TRANSACTION_HINT_KEYWORDS = listOf(
         "消費", "消费", "付款", "扣帳", "扣賬", "已支付", "支付", "轉出", "轉入",
@@ -56,6 +86,16 @@ object HongKongBankRules {
         val combined = "$title $text".lowercase()
         if (combined.isBlank()) return true
         if (STRICT_EXCLUSION_KEYWORDS.any { combined.contains(it.lowercase()) }) {
+            return true
+        }
+        if (FAILED_TRANSACTION_KEYWORDS.any { combined.contains(it.lowercase()) } ||
+            FAILED_ZH_REGEX.containsMatchIn(combined)
+        ) {
+            return true
+        }
+        val isCancelled = CANCELLED_TRANSACTION_KEYWORDS.any { combined.contains(it.lowercase()) }
+        val isRefund = REFUND_ALLOW_KEYWORDS.any { combined.contains(it.lowercase()) }
+        if (isCancelled && !isRefund) {
             return true
         }
         val hasTransactionHint = TRANSACTION_HINT_KEYWORDS.any { combined.contains(it.lowercase()) }

@@ -307,4 +307,64 @@ class HongKongBankRulesTest {
         assertNotNull(mtrSpend)
         assertEquals(TransactionEntity.TYPE_EXPENSE, mtrSpend!!.type)
     }
+
+    @Test
+    fun `failed declined insufficient funds and cancelled emails are ignored`() {
+        assertNull(
+            parser.parse(
+                packageName = "com.google.android.gm",
+                title = "自動轉帳通知",
+                text = "由於戶口餘額不足，您的戶口未能過數 HK$500.00，請盡快存入資金。"
+            )
+        )
+        assertNull(
+            parser.parse(
+                packageName = "com.google.android.gm",
+                title = "過數通知",
+                text = "未能如期轉帳 HK$1,200.00 予陳大文"
+            )
+        )
+        assertNull(
+            parser.parse(
+                packageName = "hk.com.hsbc.hsbchkmobilebanking",
+                title = "轉帳失敗",
+                text = "您的 FPS 轉數快轉帳 HK$300.00 失敗"
+            )
+        )
+        assertNull(
+            parser.parse(
+                packageName = "com.google.android.gm",
+                title = "Payment declined",
+                text = "Your autopay of HK$88.00 was unsuccessful and could not be processed."
+            )
+        )
+        assertNull(
+            parser.parse(
+                packageName = "com.google.android.gm",
+                title = "交易取消通知",
+                text = "您於 HKTVmall 的付款已取消 HK$250.00"
+            )
+        )
+    }
+
+    @Test
+    fun `cancelled order refund and unrecognized transaction footer are still captured`() {
+        val refund = parser.parse(
+            packageName = "com.google.android.gm",
+            title = "已取消訂單退款",
+            text = "訂單已取消，退款 HK$200.00 已退回您的信用卡"
+        )
+        assertNotNull(refund)
+        assertEquals(200.0, refund!!.amount, 0.001)
+        assertEquals(TransactionEntity.TYPE_INCOME, refund.type)
+
+        val validAlert = parser.parse(
+            packageName = "hk.com.hsbc.hsbchkmobilebanking",
+            title = "HSBC 交易提示",
+            text = "您已於 麥當勞 消費 HK$48.00。如您未能識別此交易，請致電熱線。"
+        )
+        assertNotNull(validAlert)
+        assertEquals(48.0, validAlert!!.amount, 0.001)
+        assertEquals(TransactionEntity.TYPE_EXPENSE, validAlert.type)
+    }
 }

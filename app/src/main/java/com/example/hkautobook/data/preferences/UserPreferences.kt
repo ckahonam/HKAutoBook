@@ -110,6 +110,8 @@ class UserPreferences(private val context: Context) {
         val AVAILABLE_UPDATE_TAG = stringPreferencesKey("available_update_tag")
         val AVAILABLE_UPDATE_URL = stringPreferencesKey("available_update_url")
         val AVAILABLE_UPDATE_APK_URL = stringPreferencesKey("available_update_apk_url")
+        val NOTIFY_APP_UPDATES = booleanPreferencesKey("notify_app_updates")
+        val LAST_NOTIFIED_UPDATE_TAG = stringPreferencesKey("last_notified_update_tag")
         val KEEP_ALIVE_RESTORE_HOURS = intPreferencesKey("keep_alive_restore_hours")
         val TREAT_TOPUP_AS_TRANSFER = booleanPreferencesKey("treat_topup_as_transfer")
     }
@@ -128,6 +130,9 @@ class UserPreferences(private val context: Context) {
 
     val treatTopUpAsTransfer: Flow<Boolean> = context.dataStore.data
         .map { prefs -> prefs[Keys.TREAT_TOPUP_AS_TRANSFER] ?: true }
+
+    val isNotifyAppUpdates: Flow<Boolean> = context.dataStore.data
+        .map { prefs -> prefs[Keys.NOTIFY_APP_UPDATES] ?: true }
 
     val isAutoUpdateFxRates: Flow<Boolean> = context.dataStore.data
         .map { prefs -> prefs[Keys.AUTO_UPDATE_FX_RATES] ?: true }
@@ -151,6 +156,9 @@ class UserPreferences(private val context: Context) {
 
     val availableUpdateApkUrl: Flow<String?> = context.dataStore.data
         .map { prefs -> prefs[Keys.AVAILABLE_UPDATE_APK_URL]?.takeIf { it.isNotBlank() } }
+
+    val lastNotifiedUpdateTag: Flow<String?> = context.dataStore.data
+        .map { prefs -> prefs[Keys.LAST_NOTIFIED_UPDATE_TAG]?.takeIf { it.isNotBlank() } }
 
     val enabledPackages: Flow<Set<String>> = context.dataStore.data
         .map { prefs ->
@@ -233,6 +241,18 @@ class UserPreferences(private val context: Context) {
         }
     }
 
+    suspend fun setNotifyAppUpdates(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.NOTIFY_APP_UPDATES] = enabled
+        }
+    }
+
+    suspend fun setLastNotifiedUpdateTag(tagName: String) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.LAST_NOTIFIED_UPDATE_TAG] = tagName
+        }
+    }
+
     suspend fun setPackageEnabled(packageName: String, enabled: Boolean) {
         context.dataStore.edit { prefs ->
             val base = prefs[Keys.ENABLED_PACKAGES]?.let { DefaultWhitelistApps.migratePackages(it) }
@@ -268,9 +288,13 @@ class UserPreferences(private val context: Context) {
 
     suspend fun isTreatTopUpAsTransferNow(): Boolean = treatTopUpAsTransfer.first()
 
+    suspend fun isNotifyAppUpdatesNow(): Boolean = isNotifyAppUpdates.first()
+
     suspend fun isAutoUpdateFxRatesNow(): Boolean = isAutoUpdateFxRates.first()
 
     suspend fun getLastFxUpdateMsNow(): Long = lastFxUpdateMs.first()
 
     suspend fun getLastUpdateCheckMsNow(): Long = lastUpdateCheckMs.first()
+
+    suspend fun getLastNotifiedUpdateTagNow(): String? = lastNotifiedUpdateTag.first()
 }

@@ -43,6 +43,8 @@ fun AppNavigation(
     viewModel: MainViewModel,
     quickAddRequestId: Int = 0,
     onQuickAddHandled: () -> Unit = {},
+    openUpdateRequestId: Int = 0,
+    onOpenUpdateHandled: () -> Unit = {},
     onExportCsvClick: () -> Unit
 ) {
     var currentTab by remember { mutableStateOf(AppTab.HOME) }
@@ -70,6 +72,7 @@ fun AppNavigation(
     val availableUpdate by viewModel.availableUpdate.collectAsState()
     val updateDownloadProgress by viewModel.updateDownloadProgress.collectAsState()
     val isCheckingUpdate by viewModel.isCheckingUpdate.collectAsState()
+    val isNotifyAppUpdates by viewModel.isNotifyAppUpdates.collectAsState()
     val lastUpdateCheckMs by viewModel.lastUpdateCheckMs.collectAsState()
     val enabledPackages by viewModel.enabledPackages.collectAsState()
     val message by viewModel.message.collectAsState()
@@ -80,6 +83,13 @@ fun AppNavigation(
             sheetTransaction = null
             showSheet = true
             onQuickAddHandled()
+        }
+    }
+
+    LaunchedEffect(openUpdateRequestId) {
+        if (openUpdateRequestId > 0) {
+            currentTab = AppTab.HOME
+            onOpenUpdateHandled()
         }
     }
 
@@ -181,6 +191,7 @@ fun AppNavigation(
                         availableUpdate = availableUpdate,
                         updateDownloadProgress = updateDownloadProgress,
                         isCheckingUpdate = isCheckingUpdate,
+                        isNotifyAppUpdates = isNotifyAppUpdates,
                         lastUpdateCheckMs = lastUpdateCheckMs,
                         enabledPackages = enabledPackages,
                         onToggleListening = viewModel::toggleListening,
@@ -191,6 +202,7 @@ fun AppNavigation(
                         onToggleAutoUpdateFxRates = viewModel::toggleAutoUpdateFxRates,
                         onRefreshFxRatesNow = viewModel::refreshFxRatesNow,
                         onCheckForUpdatesNow = viewModel::checkForUpdatesNow,
+                        onToggleNotifyAppUpdates = viewModel::toggleNotifyAppUpdates,
                         onInstallUpdateClick = viewModel::downloadAndInstallUpdate,
                         onTogglePackage = viewModel::togglePackage,
                         onResetWhitelist = viewModel::resetWhitelist,

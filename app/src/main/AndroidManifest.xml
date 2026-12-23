@@ -63,6 +63,12 @@
             android:enabled="true"
             android:exported="false" />
 
+        <!-- 定期（每 12 小時）於背景檢查 GitHub Releases 並發送新版本通知 -->
+        <receiver
+            android:name=".service.UpdateCheckReceiver"
+            android:enabled="true"
+            android:exported="false" />
+
         <!-- 安全分享 App 內下載的新版 APK 予系統安裝器 -->
         <provider
             android:name="androidx.core.content.FileProvider"

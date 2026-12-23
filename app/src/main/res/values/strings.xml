@@ -7,4 +7,6 @@
     <string name="keep_alive_text">自動記帳執行中</string>
     <string name="keep_alive_action_manual_add">手動記帳</string>
     <string name="notification_listener_label">自動記帳Assistant 通知讀取</string>
+    <string name="update_channel_name">新版本更新提醒</string>
+    <string name="update_channel_desc">偵測到 GitHub 有新版本釋出時發出一次性通知提醒</string>
 </resources>

@@ -40,6 +40,9 @@ class BootReceiver : BroadcastReceiver() {
                     val intervalHours = app.userPreferences.getKeepAliveRestoreHoursNow()
                     KeepAliveService.scheduleRestoreCheck(context, intervalHours)
                 }
+
+                val notifyUpdates = app.userPreferences.isNotifyAppUpdatesNow()
+                AppUpdateChecker.scheduleBackgroundUpdateCheck(context, notifyUpdates)
             } finally {
                 pendingResult.finish()
             }

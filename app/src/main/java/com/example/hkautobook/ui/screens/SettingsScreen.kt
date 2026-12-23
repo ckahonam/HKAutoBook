@@ -88,6 +88,7 @@ fun SettingsScreen(
     availableUpdate: UpdateInfo?,
     updateDownloadProgress: Int?,
     isCheckingUpdate: Boolean,
+    isNotifyAppUpdates: Boolean,
     lastUpdateCheckMs: Long,
     enabledPackages: Set<String>,
     onToggleListening: (Boolean) -> Unit,
@@ -98,6 +99,7 @@ fun SettingsScreen(
     onToggleAutoUpdateFxRates: (Boolean) -> Unit,
     onRefreshFxRatesNow: () -> Unit,
     onCheckForUpdatesNow: () -> Unit,
+    onToggleNotifyAppUpdates: (Boolean) -> Unit,
     onInstallUpdateClick: (UpdateInfo) -> Unit,
     onTogglePackage: (String, Boolean) -> Unit,
     onResetWhitelist: () -> Unit,
@@ -107,13 +109,19 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     var showClearDialog by remember { mutableStateOf(false) }
+    var pendingNotificationTarget by remember { mutableStateOf<String?>(null) }
 
     val postNotificationLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         onRefreshPermissions()
+        val target = pendingNotificationTarget
+        pendingNotificationTarget = null
         if (granted) {
-            onToggleKeepAlive(true)
+            when (target) {
+                "keep_alive" -> onToggleKeepAlive(true)
+                "update_notify" -> onToggleNotifyAppUpdates(true)
+            }
         }
     }
 
@@ -174,12 +182,12 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = "本地優先 · 僅匯率查詢聯網",
+                            text = "本地優先 · 記帳資料全留本機",
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                         Text(
-                            text = "所有記帳資料與銀行通知 100% 留存本機，絕不上傳。網絡權限僅用於開啟「每日自動更新匯率」時讀取公開匯率表 (open.er-api.com)。",
+                            text = "所有記帳資料與銀行通知 100% 留存本機，絕不上傳。網絡權限僅用於讀取公開匯率表 (open.er-api.com) 及檢查／下載 GitHub Releases 新版本。",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                         )
@@ -237,6 +245,7 @@ fun SettingsScreen(
                     checked = isKeepAliveEnabled,
                     onCheckedChange = { enable ->
                         if (enable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !permissionStatus.postNotificationsGranted) {
+                            pendingNotificationTarget = "keep_alive"
                             postNotificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                         } else {
                             onToggleKeepAlive(enable)
@@ -491,12 +500,26 @@ fun SettingsScreen(
                     Text("匯出 CSV 備份（Google Sheets 兼容）")
                 }
                 HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+                SwitchRow(
+                    title = "背景檢查並通知新版本",
+                    subtitle = "每 12 小時省電檢查 GitHub Releases；同一版本只發一次提醒通知",
+                    checked = isNotifyAppUpdates,
+                    onCheckedChange = { enable ->
+                        if (enable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !permissionStatus.postNotificationsGranted) {
+                            pendingNotificationTarget = "update_notify"
+                            postNotificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            onToggleNotifyAppUpdates(enable)
+                        }
+                    }
+                )
+                Spacer(modifier = Modifier.height(8.dp))
                 val checkLabel = if (lastUpdateCheckMs > 0L) {
                     "上次檢查：" + Instant.ofEpochMilli(lastUpdateCheckMs)
                         .atZone(ZoneId.systemDefault())
                         .format(fxDateFormatter)
                 } else {
-                    "尚未檢查更新（開啟 App 每日自動檢查一次）"
+                    "尚未檢查更新（開啟 App 或每 12 小時自動檢查）"
                 }
                 Text(
                     text = "目前版本：v$currentVersionName",
