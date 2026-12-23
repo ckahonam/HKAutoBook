@@ -55,6 +55,12 @@
                 android:value="Keep local offline bookkeeping notification listener alive on aggressive OEM battery management." />
         </service>
 
+        <!-- 定期（6/12/24 小時）偵測保活通知有否被清除並靜默補回 -->
+        <receiver
+            android:name=".service.KeepAliveCheckReceiver"
+            android:enabled="true"
+            android:exported="false" />
+
         <!-- 開機與 App 更新後檢查狀態與恢復監聽 -->
         <receiver
             android:name=".service.BootReceiver"

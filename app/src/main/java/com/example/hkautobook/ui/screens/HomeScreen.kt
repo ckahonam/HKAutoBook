@@ -358,6 +358,20 @@ private fun MonthlySummaryCard(
                     )
                 }
             }
+
+            if (summary.transferHkdTotal > 0.0) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer
+                ) {
+                    Text(
+                        text = "已排除轉帳 / 增值：≈${formatCurrencyAmount(summary.transferHkdTotal, "HKD")}（不計入收支）",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
         }
     }
 }

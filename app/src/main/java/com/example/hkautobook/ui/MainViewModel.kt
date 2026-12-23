@@ -35,6 +35,7 @@ data class MonthlySummary(
     val hkdIncome: Double = 0.0,
     val convertedHkdExpense: Double = 0.0,
     val convertedHkdIncome: Double = 0.0,
+    val transferHkdTotal: Double = 0.0,
     val foreignExpenseByCurrency: Map<String, Double> = emptyMap(),
     val foreignIncomeByCurrency: Map<String, Double> = emptyMap()
 ) {
@@ -90,6 +91,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val lastFxUpdateMs: StateFlow<Long> = userPreferences.lastFxUpdateMs
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
 
+    val keepAliveRestoreHours: StateFlow<Int> = userPreferences.keepAliveRestoreHours
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 12)
+
+    val treatTopUpAsTransfer: StateFlow<Boolean> = userPreferences.treatTopUpAsTransfer
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
     private val monthTransactions: StateFlow<List<TransactionEntity>> = _selectedMonth
         .flatMapLatest { month ->
             val zone = ZoneId.systemDefault()
@@ -125,10 +132,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         var hkdIncome = 0.0
         var convertedExpense = 0.0
         var convertedIncome = 0.0
+        var transferHkdTotal = 0.0
         val foreignExpense = mutableMapOf<String, Double>()
         val foreignIncome = mutableMapOf<String, Double>()
 
         for (tx in list) {
+            if (tx.type == TransactionEntity.TYPE_TRANSFER) {
+                val hkdEquiv = ExchangeRateManager.convertToHkd(tx.amount, tx.currency, rates)
+                if (hkdEquiv != null) transferHkdTotal += hkdEquiv
+                continue
+            }
             if (tx.currency.equals("HKD", ignoreCase = true)) {
                 if (tx.type == TransactionEntity.TYPE_EXPENSE) {
                     hkdExpense += tx.amount
@@ -154,6 +167,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             hkdIncome = hkdIncome,
             convertedHkdExpense = convertedExpense,
             convertedHkdIncome = convertedIncome,
+            transferHkdTotal = transferHkdTotal,
             foreignExpenseByCurrency = foreignExpense,
             foreignIncomeByCurrency = foreignIncome
         )
@@ -304,7 +318,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 appName = sample.appName,
                 title = sample.title,
                 text = sample.text,
-                timestamp = System.currentTimeMillis()
+                timestamp = System.currentTimeMillis(),
+                treatTopUpAsTransfer = treatTopUpAsTransfer.value
             )
             _message.value = when (result) {
                 is NotificationProcessResult.Saved ->
@@ -332,6 +347,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 KeepAliveService.stop(app)
             } else if (isKeepAliveEnabled.value) {
                 KeepAliveService.start(app)
+                KeepAliveService.scheduleRestoreCheck(app, keepAliveRestoreHours.value)
             }
         }
     }
@@ -341,10 +357,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             userPreferences.setKeepAliveEnabled(enabled)
             if (enabled) {
                 KeepAliveService.start(app)
+                KeepAliveService.scheduleRestoreCheck(app, keepAliveRestoreHours.value)
                 _message.value = "已開啟前景保活守護通知"
             } else {
                 KeepAliveService.stop(app)
                 _message.value = "已關閉前景保活服務"
+            }
+        }
+    }
+
+    fun setKeepAliveRestoreHours(hours: Int) {
+        viewModelScope.launch {
+            userPreferences.setKeepAliveRestoreHours(hours)
+            if (isListeningEnabled.value && isKeepAliveEnabled.value) {
+                KeepAliveService.scheduleRestoreCheck(app, hours)
+            }
+            _message.value = if (hours <= 0) {
+                "已關閉自動補回通知偵測"
+            } else {
+                "已設為每 $hours 小時偵測一次並靜默補回通知"
+            }
+        }
+    }
+
+    fun setTreatTopUpAsTransfer(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferences.setTreatTopUpAsTransfer(enabled)
+            _message.value = if (enabled) {
+                "已開啟：增值／還款視為轉帳（不計入支出）"
+            } else {
+                "已關閉：增值／還款將直接計入支出"
             }
         }
     }
@@ -478,6 +520,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 appName = "Samsung Wallet",
                 title = "付款通知",
                 text = "HK$45.00 - 麥當勞 交易成功 (Visa ••1234)"
+            ),
+            SimulatedSample(
+                label = "八達通自動增值 (轉帳)",
+                packageName = "com.samsung.android.spay",
+                appName = "Samsung Wallet",
+                title = "付款通知",
+                text = "HK$500.00 - 八達通自動增值 交易成功"
             ),
             SimulatedSample(
                 label = "HSBC 重複通知測試",

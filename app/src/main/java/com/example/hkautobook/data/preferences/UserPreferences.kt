@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -108,6 +109,8 @@ class UserPreferences(private val context: Context) {
         val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
         val AVAILABLE_UPDATE_TAG = stringPreferencesKey("available_update_tag")
         val AVAILABLE_UPDATE_URL = stringPreferencesKey("available_update_url")
+        val KEEP_ALIVE_RESTORE_HOURS = intPreferencesKey("keep_alive_restore_hours")
+        val TREAT_TOPUP_AS_TRANSFER = booleanPreferencesKey("treat_topup_as_transfer")
     }
 
     val isListeningEnabled: Flow<Boolean> = context.dataStore.data
@@ -118,6 +121,12 @@ class UserPreferences(private val context: Context) {
 
     val isAllowAllApps: Flow<Boolean> = context.dataStore.data
         .map { prefs -> prefs[Keys.ALLOW_ALL_APPS] ?: false }
+
+    val keepAliveRestoreHours: Flow<Int> = context.dataStore.data
+        .map { prefs -> prefs[Keys.KEEP_ALIVE_RESTORE_HOURS] ?: 12 }
+
+    val treatTopUpAsTransfer: Flow<Boolean> = context.dataStore.data
+        .map { prefs -> prefs[Keys.TREAT_TOPUP_AS_TRANSFER] ?: true }
 
     val isAutoUpdateFxRates: Flow<Boolean> = context.dataStore.data
         .map { prefs -> prefs[Keys.AUTO_UPDATE_FX_RATES] ?: true }
@@ -160,6 +169,18 @@ class UserPreferences(private val context: Context) {
     suspend fun setAllowAllApps(enabled: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[Keys.ALLOW_ALL_APPS] = enabled
+        }
+    }
+
+    suspend fun setKeepAliveRestoreHours(hours: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.KEEP_ALIVE_RESTORE_HOURS] = hours
+        }
+    }
+
+    suspend fun setTreatTopUpAsTransfer(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.TREAT_TOPUP_AS_TRANSFER] = enabled
         }
     }
 
@@ -226,6 +247,10 @@ class UserPreferences(private val context: Context) {
     suspend fun isKeepAliveEnabledNow(): Boolean = isKeepAliveEnabled.first()
 
     suspend fun isAllowAllAppsNow(): Boolean = isAllowAllApps.first()
+
+    suspend fun getKeepAliveRestoreHoursNow(): Int = keepAliveRestoreHours.first()
+
+    suspend fun isTreatTopUpAsTransferNow(): Boolean = treatTopUpAsTransfer.first()
 
     suspend fun isAutoUpdateFxRatesNow(): Boolean = isAutoUpdateFxRates.first()
 

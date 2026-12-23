@@ -90,16 +90,22 @@ fun AddEditSheet(
                 style = MaterialTheme.typography.titleLarge
             )
 
-            // 支出 / 收入 切換
+            // 支出 / 收入 / 轉帳 切換
             val types = listOf(
                 TransactionEntity.TYPE_EXPENSE to "支出",
-                TransactionEntity.TYPE_INCOME to "收入 / 退款"
+                TransactionEntity.TYPE_INCOME to "收入",
+                TransactionEntity.TYPE_TRANSFER to "轉帳/增值"
             )
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                 types.forEachIndexed { index, (value, label) ->
                     SegmentedButton(
                         selected = type == value,
-                        onClick = { type = value },
+                        onClick = {
+                            type = value
+                            if (value == TransactionEntity.TYPE_TRANSFER) {
+                                category = TransactionEntity.CATEGORY_TRANSFER
+                            }
+                        },
                         shape = SegmentedButtonDefaults.itemShape(index = index, count = types.size)
                     ) {
                         Text(label)
@@ -229,7 +235,11 @@ fun AddEditSheet(
                             return@Button
                         }
                         val finalMerchant = merchant.trim().ifBlank {
-                            if (type == TransactionEntity.TYPE_EXPENSE) "手動支出" else "手動收入"
+                            when (type) {
+                                TransactionEntity.TYPE_EXPENSE -> "手動支出"
+                                TransactionEntity.TYPE_INCOME -> "手動收入"
+                                else -> "轉帳 / 增值"
+                            }
                         }
                         onSave(
                             TransactionEntity(

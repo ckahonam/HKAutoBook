@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.LocalMall
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.ShoppingCart
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -60,6 +61,7 @@ fun categoryIcon(category: String): ImageVector = when (category) {
     TransactionEntity.CATEGORY_SHOPPING -> Icons.Rounded.LocalMall
     TransactionEntity.CATEGORY_DAILY -> Icons.Rounded.ShoppingCart
     TransactionEntity.CATEGORY_ENTERTAINMENT -> Icons.Rounded.Movie
+    TransactionEntity.CATEGORY_TRANSFER -> Icons.Rounded.SwapHoriz
     else -> Icons.Rounded.Category
 }
 
@@ -127,13 +129,16 @@ fun TransactionCard(
             }
         }
     ) {
-        val isExpense = transaction.type == TransactionEntity.TYPE_EXPENSE
-        val amountColor: Color = if (isExpense) {
-            if (isDark) ExpenseRedDark else ExpenseRed
-        } else {
-            if (isDark) IncomeGreenDark else IncomeGreen
+        val amountColor: Color = when (transaction.type) {
+            TransactionEntity.TYPE_EXPENSE -> if (isDark) ExpenseRedDark else ExpenseRed
+            TransactionEntity.TYPE_INCOME -> if (isDark) IncomeGreenDark else IncomeGreen
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
         }
-        val sign = if (isExpense) "-" else "+"
+        val sign = when (transaction.type) {
+            TransactionEntity.TYPE_EXPENSE -> "-"
+            TransactionEntity.TYPE_INCOME -> "+"
+            else -> "⇄ "
+        }
         val timeText = Instant.ofEpochMilli(transaction.timestamp)
             .atZone(ZoneId.systemDefault())
             .format(timeFormatter)

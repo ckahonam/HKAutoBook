@@ -4,6 +4,7 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
@@ -34,6 +36,7 @@ import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -72,6 +75,8 @@ fun SettingsScreen(
     permissionStatus: PermissionStatus,
     isListeningEnabled: Boolean,
     isKeepAliveEnabled: Boolean,
+    keepAliveRestoreHours: Int,
+    treatTopUpAsTransfer: Boolean,
     isAllowAllApps: Boolean,
     isAutoUpdateFxRates: Boolean,
     cachedFxRates: Map<String, Double>,
@@ -84,6 +89,8 @@ fun SettingsScreen(
     enabledPackages: Set<String>,
     onToggleListening: (Boolean) -> Unit,
     onToggleKeepAlive: (Boolean) -> Unit,
+    onSelectKeepAliveRestoreHours: (Int) -> Unit,
+    onToggleTreatTopUpAsTransfer: (Boolean) -> Unit,
     onToggleAllowAllApps: (Boolean) -> Unit,
     onToggleAutoUpdateFxRates: (Boolean) -> Unit,
     onRefreshFxRatesNow: () -> Unit,
@@ -231,6 +238,36 @@ fun SettingsScreen(
                             onToggleKeepAlive(enable)
                         }
                     }
+                )
+                if (isKeepAliveEnabled) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "若通知被清除，定期偵測並靜默補回",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(0 to "關", 6 to "6 小時", 12 to "12 小時", 24 to "24 小時").forEach { (hours, label) ->
+                            FilterChip(
+                                selected = keepAliveRestoreHours == hours,
+                                onClick = { onSelectKeepAliveRestoreHours(hours) },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                SwitchRow(
+                    title = "增值／還款視為轉帳（不計入支出）",
+                    subtitle = "如八達通自動增值、電子錢包增值及信用卡還款，會保留紀錄但唔會 double count 月度支出",
+                    checked = treatTopUpAsTransfer,
+                    onCheckedChange = onToggleTreatTopUpAsTransfer
                 )
             }
         }

@@ -115,6 +115,49 @@ class KeepAliveService : Service() {
         private const val REQUEST_CODE_OPEN_APP = 0
         private const val REQUEST_CODE_QUICK_ADD = 1
 
+        fun isNotificationVisible(context: Context): Boolean {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                ?: return false
+            return manager.activeNotifications.any { it.id == NOTIFICATION_ID }
+        }
+
+        fun ensureNotificationVisible(context: Context) {
+            if (!isNotificationVisible(context)) {
+                start(context)
+            }
+        }
+
+        fun scheduleRestoreCheck(context: Context, intervalHours: Int) {
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager
+                ?: return
+            val intent = Intent(context, KeepAliveCheckReceiver::class.java).apply {
+                action = KeepAliveCheckReceiver.ACTION_CHECK_KEEP_ALIVE
+            }
+            val pendingIntent = PendingIntent.getBroadcast(
+                context,
+                REQUEST_CODE_RESTORE_ALARM,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            alarmManager.cancel(pendingIntent)
+            if (intervalHours <= 0) return
+
+            val intervalMs = intervalHours * 60L * 60L * 1000L
+            val triggerAt = android.os.SystemClock.elapsedRealtime() + intervalMs
+            alarmManager.setInexactRepeating(
+                android.app.AlarmManager.ELAPSED_REALTIME,
+                triggerAt,
+                intervalMs,
+                pendingIntent
+            )
+        }
+
+        fun cancelRestoreCheck(context: Context) {
+            scheduleRestoreCheck(context, 0)
+        }
+
+        private const val REQUEST_CODE_RESTORE_ALARM = 2
+
         fun start(context: Context) {
             val intent = Intent(context, KeepAliveService::class.java)
             runCatching {
@@ -123,6 +166,7 @@ class KeepAliveService : Service() {
         }
 
         fun stop(context: Context) {
+            cancelRestoreCheck(context)
             val intent = Intent(context, KeepAliveService::class.java).apply {
                 action = ACTION_STOP
             }

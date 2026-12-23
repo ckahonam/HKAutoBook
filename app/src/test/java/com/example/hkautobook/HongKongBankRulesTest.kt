@@ -267,4 +267,44 @@ class HongKongBankRulesTest {
         assertEquals("SGD", sgd!!.currency)
         assertEquals(18.5, sgd.amount, 0.001)
     }
+
+    @Test
+    fun `octopus auto add value and card repayment are classified as TRANSFER when enabled`() {
+        val aavs = parser.parse(
+            packageName = "com.samsung.android.spay",
+            title = "付款通知",
+            text = "HK$500.00 - 八達通自動增值 交易成功",
+            treatTopUpAsTransfer = true
+        )
+        assertNotNull(aavs)
+        assertEquals(TransactionEntity.TYPE_TRANSFER, aavs!!.type)
+        assertEquals(TransactionEntity.CATEGORY_TRANSFER, aavs.category)
+
+        val asExpense = parser.parse(
+            packageName = "com.samsung.android.spay",
+            title = "付款通知",
+            text = "HK$500.00 - 八達通自動增值 交易成功",
+            treatTopUpAsTransfer = false
+        )
+        assertNotNull(asExpense)
+        assertEquals(TransactionEntity.TYPE_EXPENSE, asExpense!!.type)
+
+        val repayment = parser.parse(
+            packageName = "hk.com.hsbc.hsbchkmobilebanking",
+            title = "還款通知",
+            text = "您已完成信用卡還款 HK$3,200.00",
+            treatTopUpAsTransfer = true
+        )
+        assertNotNull(repayment)
+        assertEquals(TransactionEntity.TYPE_TRANSFER, repayment!!.type)
+
+        val mtrSpend = parser.parse(
+            packageName = "com.octopuscards.nfc_reader",
+            title = "付款通知",
+            text = "八達通付款 HK$12.00 MTR",
+            treatTopUpAsTransfer = true
+        )
+        assertNotNull(mtrSpend)
+        assertEquals(TransactionEntity.TYPE_EXPENSE, mtrSpend!!.type)
+    }
 }

@@ -88,6 +88,7 @@ class BookkeepingNotificationService : NotificationListenerService() {
             }
 
             val resolvedAppName = resolveAppLabel(pkg)
+            val treatTopUpAsTransfer = app.userPreferences.isTreatTopUpAsTransferNow()
             processNotification(
                 repository = app.repository,
                 parser = parser,
@@ -95,7 +96,8 @@ class BookkeepingNotificationService : NotificationListenerService() {
                 appName = resolvedAppName,
                 title = title,
                 text = text,
-                timestamp = timestamp
+                timestamp = timestamp,
+                treatTopUpAsTransfer = treatTopUpAsTransfer
             )
             maybePruneOldRawLogs(app.repository, timestamp)
         }
@@ -150,7 +152,8 @@ class BookkeepingNotificationService : NotificationListenerService() {
             appName: String = DefaultWhitelistApps.displayNameFor(packageName),
             title: String,
             text: String,
-            timestamp: Long = System.currentTimeMillis()
+            timestamp: Long = System.currentTimeMillis(),
+            treatTopUpAsTransfer: Boolean = true
         ): NotificationProcessResult {
             // 1. 紀錄白名單原始通知至除錯日誌
             val rawLogId = repository.insertRawNotification(
@@ -169,7 +172,8 @@ class BookkeepingNotificationService : NotificationListenerService() {
                 packageName = packageName,
                 title = title,
                 text = text,
-                appName = appName
+                appName = appName,
+                treatTopUpAsTransfer = treatTopUpAsTransfer
             ) ?: return NotificationProcessResult.NotParsed(rawLogId)
 
             // 3. 跨 App 去重與防誤殺檢查

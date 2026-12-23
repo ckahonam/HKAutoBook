@@ -31,5 +31,9 @@ class CsvExporterTest {
         assertTrue("Expected formatted amount", csv.contains("108.50"))
         assertTrue("Expected original currency note", csv.contains("原幣：CNY 100.00"))
         assertTrue("Expected auto-captured flag", csv.contains(",是,"))
+
+        val transfer = tx.copy(id = 2L, type = TransactionEntity.TYPE_TRANSFER, merchant = "八達通自動增值", amount = 500.0)
+        val transferCsv = CsvExporter.buildCsvContent(listOf(transfer), zoneId = ZoneId.of("Asia/Hong_Kong"))
+        assertTrue("Expected transfer label", transferCsv.contains(",轉帳/增值,"))
     }
 }

@@ -51,11 +51,22 @@ object GenericAmountParser {
         "deposit", "deposited", "cashback", "salary", "payroll", "incoming"
     )
 
+    private val TRANSFER_KEYWORDS = listOf(
+        "自動增值", "增值", "aavs", "top-up", "top up", "topup",
+        "信用卡還款", "繳付信用卡", "繳交卡數", "卡數",
+        "credit card payment", "card repayment", "repayment"
+    )
+
     private val EXPENSE_KEYWORDS = listOf(
         "消費", "付款", "扣帳", "扣賬", "已支付", "支付成功", "轉出", "轉帳", "轉賬",
         "增值", "自動增值", "交易成功", "授權", "簽賬", "簽帳", "過數", "支出", "繳費",
         "purchase", "paid", "payment", "spent", "charged", "debited", "top-up", "top up", "transaction"
     )
+
+    fun isTransferText(text: String): Boolean {
+        val lower = text.lowercase(Locale.ENGLISH)
+        return TRANSFER_KEYWORDS.any { lower.contains(it.lowercase(Locale.ENGLISH)) }
+    }
 
     // 用於在「折合/約/≈」後方提示 HKD 金額，或作為多金額判斷輔助
     private val BALANCE_PREFIX_REGEX = Regex("""(?:可用餘額|帳戶餘額|賬戶餘額|結餘|餘額|剩餘|balance|available)\s*[:：為是]?\s*$""", RegexOption.IGNORE_CASE)

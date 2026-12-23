@@ -39,7 +39,7 @@ object HongKongBankRules {
         "誌入", "誌帳", "誌賬", "匯入", "出糧", "支薪", "薪金", "繳費",
         "paid", "payment", "purchase", "spent", "charged", "refund", "received",
         "transfer", "debited", "credited", "credit", "top-up", "top up", "transaction",
-        "deposit", "salary", "payroll", "autopay", "fps"
+        "deposit", "salary", "payroll", "autopay", "fps", "aavs", "topup", "還款", "repayment"
     )
 
     // 感應支付錢包（例如 Google Wallet 常只顯示 "HK$42.00 with Visa •••• 1234" 而無消費動詞）

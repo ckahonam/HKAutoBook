@@ -33,12 +33,14 @@ data class TransactionEntity(
     companion object {
         const val TYPE_EXPENSE = "EXPENSE"
         const val TYPE_INCOME = "INCOME"
+        const val TYPE_TRANSFER = "TRANSFER"
 
         const val CATEGORY_DINING = "餐飲"
         const val CATEGORY_TRANSPORT = "交通"
         const val CATEGORY_SHOPPING = "購物"
         const val CATEGORY_DAILY = "日用品"
         const val CATEGORY_ENTERTAINMENT = "娛樂"
+        const val CATEGORY_TRANSFER = "轉帳/增值"
         const val CATEGORY_OTHER = "其他"
 
         val DEFAULT_CATEGORIES = listOf(
@@ -47,6 +49,7 @@ data class TransactionEntity(
             CATEGORY_SHOPPING,
             CATEGORY_DAILY,
             CATEGORY_ENTERTAINMENT,
+            CATEGORY_TRANSFER,
             CATEGORY_OTHER
         )
 

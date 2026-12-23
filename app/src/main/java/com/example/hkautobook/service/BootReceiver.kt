@@ -33,6 +33,8 @@ class BootReceiver : BroadcastReceiver() {
 
                 if (listeningEnabled && keepAliveEnabled) {
                     KeepAliveService.start(context)
+                    val intervalHours = app.userPreferences.getKeepAliveRestoreHoursNow()
+                    KeepAliveService.scheduleRestoreCheck(context, intervalHours)
                 }
             } finally {
                 pendingResult.finish()

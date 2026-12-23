@@ -50,7 +50,12 @@ object CsvExporter {
             val dateTime = Instant.ofEpochMilli(tx.timestamp)
                 .atZone(zoneId)
                 .format(csvDateFormatter)
-            val directionLabel = if (tx.type == TransactionEntity.TYPE_EXPENSE) "支出" else "收入"
+            val directionLabel = when (tx.type) {
+                TransactionEntity.TYPE_EXPENSE -> "支出"
+                TransactionEntity.TYPE_INCOME -> "收入"
+                TransactionEntity.TYPE_TRANSFER -> "轉帳/增值"
+                else -> tx.type
+            }
             val amountStr = String.format(Locale.US, "%.2f", tx.amount)
             val autoLabel = if (tx.isAutoCaptured) "是" else "否"
 

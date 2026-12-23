@@ -60,6 +60,8 @@ fun AppNavigation(
     val permissionStatus by viewModel.permissionStatus.collectAsState()
     val isListeningEnabled by viewModel.isListeningEnabled.collectAsState()
     val isKeepAliveEnabled by viewModel.isKeepAliveEnabled.collectAsState()
+    val keepAliveRestoreHours by viewModel.keepAliveRestoreHours.collectAsState()
+    val treatTopUpAsTransfer by viewModel.treatTopUpAsTransfer.collectAsState()
     val isAllowAllApps by viewModel.isAllowAllApps.collectAsState()
     val isAutoUpdateFxRates by viewModel.isAutoUpdateFxRates.collectAsState()
     val cachedFxRates by viewModel.cachedFxRates.collectAsState()
@@ -167,6 +169,8 @@ fun AppNavigation(
                         permissionStatus = permissionStatus,
                         isListeningEnabled = isListeningEnabled,
                         isKeepAliveEnabled = isKeepAliveEnabled,
+                        keepAliveRestoreHours = keepAliveRestoreHours,
+                        treatTopUpAsTransfer = treatTopUpAsTransfer,
                         isAllowAllApps = isAllowAllApps,
                         isAutoUpdateFxRates = isAutoUpdateFxRates,
                         cachedFxRates = cachedFxRates,
@@ -179,6 +183,8 @@ fun AppNavigation(
                         enabledPackages = enabledPackages,
                         onToggleListening = viewModel::toggleListening,
                         onToggleKeepAlive = viewModel::toggleKeepAlive,
+                        onSelectKeepAliveRestoreHours = viewModel::setKeepAliveRestoreHours,
+                        onToggleTreatTopUpAsTransfer = viewModel::setTreatTopUpAsTransfer,
                         onToggleAllowAllApps = viewModel::toggleAllowAllApps,
                         onToggleAutoUpdateFxRates = viewModel::toggleAutoUpdateFxRates,
                         onRefreshFxRatesNow = viewModel::refreshFxRatesNow,
