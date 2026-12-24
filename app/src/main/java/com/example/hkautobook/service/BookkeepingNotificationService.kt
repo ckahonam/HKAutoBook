@@ -14,6 +14,7 @@ import com.example.hkautobook.data.repository.TransactionRepository
 import com.example.hkautobook.parser.DefaultTransactionParser
 import com.example.hkautobook.parser.ParseOutcome
 import com.example.hkautobook.parser.TransactionParser
+import com.example.hkautobook.parser.rules.HongKongBankRules
 import com.example.hkautobook.util.DeduplicationHelper
 import com.example.hkautobook.util.DuplicateReason
 import kotlinx.coroutines.CoroutineScope
@@ -25,6 +26,7 @@ import kotlinx.coroutines.launch
 sealed class NotificationProcessResult {
     data object IgnoredNotWhitelisted : NotificationProcessResult()
     data object IgnoredDisabled : NotificationProcessResult()
+    data object IgnoredNotTransactionLike : NotificationProcessResult()
     data class IgnoredBlacklisted(val rawLogId: Long) : NotificationProcessResult()
     data class NotParsed(val rawLogId: Long, val reason: String) : NotificationProcessResult()
     data class SkippedDuplicate(val rawLogId: Long, val reason: DuplicateReason) : NotificationProcessResult()
@@ -74,6 +76,7 @@ class BookkeepingNotificationService : NotificationListenerService() {
         if ((title.isBlank() && text.isBlank()) || (isGroupSummary && text.isBlank())) {
             return
         }
+        val isOngoing = (notification.flags and Notification.FLAG_ONGOING_EVENT) != 0
 
         val timestamp = if (sbn.postTime > 0L) sbn.postTime else System.currentTimeMillis()
         val app = applicationContext as? HKAutoBookApp ?: return
@@ -83,11 +86,13 @@ class BookkeepingNotificationService : NotificationListenerService() {
             if (!isListening) return@launch
 
             val blacklistedPackages = app.userPreferences.getBlacklistedPackagesNow()
+            val isWhitelisted = app.userPreferences.isPackageEnabledNow(pkg)
             val allowAll = app.userPreferences.isAllowAllAppsNow()
             if (allowAll) {
                 if (pkg in IGNORED_SYSTEM_PACKAGES) return@launch
+                // 略過非白名單 App 的常駐通知（如音樂播放、導航、計時器、下載進度）
+                if (!isWhitelisted && isOngoing) return@launch
             } else {
-                val isWhitelisted = app.userPreferences.isPackageEnabledNow(pkg)
                 // 黑名單 App 若仍在白名單清單內，一樣寫入日誌並標記已黑名單忽略
                 if (!isWhitelisted && pkg !in blacklistedPackages) return@launch
             }
@@ -95,6 +100,7 @@ class BookkeepingNotificationService : NotificationListenerService() {
             val resolvedAppName = resolveAppLabel(pkg)
             val treatTopUpAsTransfer = app.userPreferences.isTreatTopUpAsTransferNow()
             val customKeywords = app.userPreferences.getCustomExclusionKeywordsNow()
+            val logOnlyTxLike = app.userPreferences.isLogOnlyTransactionLikeNow()
             processNotification(
                 repository = app.repository,
                 parser = parser,
@@ -105,7 +111,9 @@ class BookkeepingNotificationService : NotificationListenerService() {
                 timestamp = timestamp,
                 treatTopUpAsTransfer = treatTopUpAsTransfer,
                 blacklistedPackages = blacklistedPackages,
-                customExclusionKeywords = customKeywords
+                customExclusionKeywords = customKeywords,
+                isWhitelistedBankApp = isWhitelisted,
+                logOnlyTransactionLike = logOnlyTxLike
             )
             val retentionYears = app.userPreferences.getTransactionRetentionYearsNow()
             maybePruneOldData(app.repository, timestamp, retentionYears)
@@ -171,8 +179,17 @@ class BookkeepingNotificationService : NotificationListenerService() {
             timestamp: Long = System.currentTimeMillis(),
             treatTopUpAsTransfer: Boolean = true,
             blacklistedPackages: Set<String> = emptySet(),
-            customExclusionKeywords: List<String> = emptyList()
+            customExclusionKeywords: List<String> = emptyList(),
+            isWhitelistedBankApp: Boolean = true,
+            logOnlyTransactionLike: Boolean = true
         ): NotificationProcessResult {
+            // 0. 非白名單 App 且開啟「日誌只記似交易通知」時，略過純聊天／新聞等無金額與交易字眼雜訊
+            if (!isWhitelistedBankApp && logOnlyTransactionLike &&
+                !HongKongBankRules.looksLikeTransactionNotification(title, text)
+            ) {
+                return NotificationProcessResult.IgnoredNotTransactionLike
+            }
+
             // 1. 紀錄原始通知至除錯日誌
             val rawLogId = repository.insertRawNotification(
                 RawNotificationEntity(

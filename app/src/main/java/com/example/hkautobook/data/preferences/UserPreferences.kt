@@ -117,6 +117,7 @@ class UserPreferences(private val context: Context) {
         val BLACKLISTED_PACKAGES = stringSetPreferencesKey("blacklisted_packages")
         val CUSTOM_EXCLUSION_KEYWORDS = stringSetPreferencesKey("custom_exclusion_keywords")
         val TRANSACTION_RETENTION_YEARS = intPreferencesKey("transaction_retention_years")
+        val LOG_ONLY_TRANSACTION_LIKE = booleanPreferencesKey("log_only_transaction_like")
     }
 
     val isListeningEnabled: Flow<Boolean> = context.dataStore.data
@@ -147,6 +148,9 @@ class UserPreferences(private val context: Context) {
 
     val transactionRetentionYears: Flow<Int> = context.dataStore.data
         .map { prefs -> prefs[Keys.TRANSACTION_RETENTION_YEARS] ?: 3 }
+
+    val isLogOnlyTransactionLike: Flow<Boolean> = context.dataStore.data
+        .map { prefs -> prefs[Keys.LOG_ONLY_TRANSACTION_LIKE] ?: true }
 
     val isNotifyAppUpdates: Flow<Boolean> = context.dataStore.data
         .map { prefs -> prefs[Keys.NOTIFY_APP_UPDATES] ?: true }
@@ -335,6 +339,12 @@ class UserPreferences(private val context: Context) {
         }
     }
 
+    suspend fun setLogOnlyTransactionLike(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.LOG_ONLY_TRANSACTION_LIKE] = enabled
+        }
+    }
+
     suspend fun isPackageEnabledNow(packageName: String): Boolean {
         val enabledSet = enabledPackages.first()
         return packageName in enabledSet
@@ -355,6 +365,8 @@ class UserPreferences(private val context: Context) {
     suspend fun getCustomExclusionKeywordsNow(): List<String> = customExclusionKeywords.first()
 
     suspend fun getTransactionRetentionYearsNow(): Int = transactionRetentionYears.first()
+
+    suspend fun isLogOnlyTransactionLikeNow(): Boolean = isLogOnlyTransactionLike.first()
 
     suspend fun isNotifyAppUpdatesNow(): Boolean = isNotifyAppUpdates.first()
 

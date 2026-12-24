@@ -399,4 +399,18 @@ class HongKongBankRulesTest {
         ) as com.example.hkautobook.parser.ParseOutcome.Ignored
         assertEquals(com.example.hkautobook.data.local.RawNotificationEntity.REASON_NO_AMOUNT, noAmount.reason)
     }
+
+    @Test
+    fun `looksLikeTransactionNotification skips chat and media noise while keeping amounts and banking keywords`() {
+        val rules = com.example.hkautobook.parser.rules.HongKongBankRules
+        assertEquals(false, rules.looksLikeTransactionNotification("阿明", "早晨！一陣間食咩好？"))
+        assertEquals(false, rules.looksLikeTransactionNotification("Spotify", "Now Playing · Track Title"))
+        assertEquals(false, rules.looksLikeTransactionNotification("新聞速遞", "今日天氣預測多雲有微雨"))
+
+        assertEquals(true, rules.looksLikeTransactionNotification("Card Alert", "Charged AUD 25.00"))
+        assertEquals(true, rules.looksLikeTransactionNotification("Shop", "Order total 128.50"))
+        assertEquals(true, rules.looksLikeTransactionNotification("銀行電郵", "未能過數通知"))
+        assertEquals(true, rules.looksLikeTransactionNotification("Billing", "Your monthly invoice has been billed"))
+        assertEquals(true, rules.looksLikeTransactionNotification("KeeTa", "恭喜你獲得 $100 優惠券"))
+    }
 }

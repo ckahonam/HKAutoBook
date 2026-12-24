@@ -72,6 +72,7 @@ fun AppNavigation(
     val blacklistedPackages by viewModel.blacklistedPackages.collectAsState()
     val customExclusionKeywords by viewModel.customExclusionKeywords.collectAsState()
     val transactionRetentionYears by viewModel.transactionRetentionYears.collectAsState()
+    val isLogOnlyTransactionLike by viewModel.isLogOnlyTransactionLike.collectAsState()
     val isAutoUpdateFxRates by viewModel.isAutoUpdateFxRates.collectAsState()
     val cachedFxRates by viewModel.cachedFxRates.collectAsState()
     val lastFxUpdateMs by viewModel.lastFxUpdateMs.collectAsState()
@@ -226,6 +227,7 @@ fun AppNavigation(
                         recentSeenApps = recentSeenApps,
                         customExclusionKeywords = customExclusionKeywords,
                         transactionRetentionYears = transactionRetentionYears,
+                        isLogOnlyTransactionLike = isLogOnlyTransactionLike,
                         isAutoUpdateFxRates = isAutoUpdateFxRates,
                         cachedFxRates = cachedFxRates,
                         lastFxUpdateMs = lastFxUpdateMs,
@@ -246,6 +248,7 @@ fun AppNavigation(
                         onAddCustomExclusionKeywords = viewModel::addCustomExclusionKeywords,
                         onRemoveCustomExclusionKeyword = viewModel::removeCustomExclusionKeyword,
                         onSelectTransactionRetentionYears = viewModel::setTransactionRetentionYears,
+                        onToggleLogOnlyTransactionLike = viewModel::toggleLogOnlyTransactionLike,
                         onToggleAutoUpdateFxRates = viewModel::toggleAutoUpdateFxRates,
                         onRefreshFxRatesNow = viewModel::refreshFxRatesNow,
                         onCheckForUpdatesNow = viewModel::checkForUpdatesNow,

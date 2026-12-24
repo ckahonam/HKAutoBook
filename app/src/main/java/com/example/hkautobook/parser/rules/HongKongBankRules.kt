@@ -119,6 +119,35 @@ object HongKongBankRules {
         return if (!hasTransactionHint && !hasCurrencySymbol) RawNotificationEntity.REASON_NO_TX_HINT else null
     }
 
+    // 用於「日誌只記似交易通知」模式的額外帳單／收據／常見外幣提示
+    private val EXTRA_LOG_TRANSACTION_KEYWORDS = listOf(
+        "billed", "settled", "receipt", "invoice", "debit", "withdraw", "withdrawn",
+        "扣款", "收據", "發票", "帳單", "賬單", "結帳", "結賬", "提款", "提現",
+        "優惠券", "現金券", "折扣券", "立減"
+    )
+
+    private val LOG_CURRENCY_OR_AMOUNT_REGEX = Regex(
+        """(?i)(?:hk\$|hkd|cny|rmb|人民幣|人民币|jpy|日圓|日元|usd|us\$|mop|gbp|eur|twd|nt\$|sgd|sg\$|s\$|thb|泰銖|vnd|越南盾|krw|韓圜|韓元|aud|cad|nzd|chf|myr|php|idr|[\$¥￥£€฿₫₩]|[0-9]+[.,][0-9]{2}\b|[0-9,]+\s*(?:元|蚊|圓|銖|盾))"""
+    )
+
+    /**
+     * 判斷非白名單 App 的通知是否「似交易」（含金額／幣別、交易字眼、失敗／取消字眼或帳單收據字眼）。
+     * 用於開啟「所有 App」時大幅減少新聞、普通聊天、媒體播放等無關通知佔滿日誌。
+     */
+    fun looksLikeTransactionNotification(title: String, text: String): Boolean {
+        val combined = "$title $text".trim().lowercase()
+        if (combined.isBlank()) return false
+        if (LOG_CURRENCY_OR_AMOUNT_REGEX.containsMatchIn(combined)) return true
+        if (TRANSACTION_HINT_KEYWORDS.any { combined.contains(it.lowercase()) }) return true
+        if (FAILED_TRANSACTION_KEYWORDS.any { combined.contains(it.lowercase()) } ||
+            FAILED_ZH_REGEX.containsMatchIn(combined)
+        ) return true
+        if (CANCELLED_TRANSACTION_KEYWORDS.any { combined.contains(it.lowercase()) }) return true
+        if (REFUND_ALLOW_KEYWORDS.any { combined.contains(it.lowercase()) }) return true
+        if (EXTRA_LOG_TRANSACTION_KEYWORDS.any { combined.contains(it.lowercase()) }) return true
+        return false
+    }
+
     fun isExcludedNotification(
         title: String,
         text: String,

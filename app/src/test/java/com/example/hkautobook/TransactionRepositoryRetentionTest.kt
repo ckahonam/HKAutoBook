@@ -87,12 +87,43 @@ class TransactionRepositoryRetentionTest {
         assertEquals("命中自訂過濾字：積分", fakeDao.lastUpdatedReason)
     }
 
+    @Test
+    fun `smart raw log filter drops non-whitelisted noise but always logs whitelisted bank apps`() = runTest {
+        val fakeDao = FakeTransactionDao()
+        val repo = TransactionRepository(fakeDao)
+
+        val dropped = BookkeepingNotificationService.processNotification(
+            repository = repo,
+            packageName = "com.whatsapp",
+            appName = "WhatsApp",
+            title = "阿明",
+            text = "早晨，一陣間見！",
+            isWhitelistedBankApp = false,
+            logOnlyTransactionLike = true
+        )
+        assertEquals(NotificationProcessResult.IgnoredNotTransactionLike, dropped)
+        assertEquals(0, fakeDao.insertedRawLogs)
+
+        val bankAlwaysLogged = BookkeepingNotificationService.processNotification(
+            repository = repo,
+            packageName = "hk.com.hsbc.hsbchkmobilebanking",
+            appName = "HSBC HK",
+            title = "HSBC 訊息",
+            text = "您有 1 條新通知，請登入查閱。",
+            isWhitelistedBankApp = true,
+            logOnlyTransactionLike = true
+        )
+        assertTrue(bankAlwaysLogged is NotificationProcessResult.NotParsed)
+        assertEquals(1, fakeDao.insertedRawLogs)
+    }
+
     private class FakeTransactionDao : TransactionDao {
         var lastRawPruneCutoffMs: Long? = null
         var lastTxPruneCutoffMs: Long? = null
         var transactionsDeleted: Boolean = false
         var lastUpdatedIsParsed: Boolean? = null
         var lastUpdatedReason: String? = null
+        var insertedRawLogs: Int = 0
         val insertedTransactions = mutableListOf<TransactionEntity>()
 
         override fun observeTransactionsBetween(startMs: Long, endMs: Long): Flow<List<TransactionEntity>> = flowOf(emptyList())
@@ -117,7 +148,10 @@ class TransactionRepositoryRetentionTest {
             transactionsDeleted = true
         }
         override fun observeRawNotifications(limit: Int): Flow<List<RawNotificationEntity>> = flowOf(emptyList())
-        override suspend fun insertRawNotification(rawNotification: RawNotificationEntity): Long = 1L
+        override suspend fun insertRawNotification(rawNotification: RawNotificationEntity): Long {
+            insertedRawLogs += 1
+            return insertedRawLogs.toLong()
+        }
         override suspend fun updateRawNotificationStatus(id: Long, isParsed: Boolean, statusReason: String) {
             lastUpdatedIsParsed = isParsed
             lastUpdatedReason = statusReason

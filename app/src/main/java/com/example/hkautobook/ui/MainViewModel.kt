@@ -106,6 +106,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val transactionRetentionYears: StateFlow<Int> = userPreferences.transactionRetentionYears
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 3)
 
+    val isLogOnlyTransactionLike: StateFlow<Boolean> = userPreferences.isLogOnlyTransactionLike
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
     private val monthTransactions: StateFlow<List<TransactionEntity>> = _selectedMonth
         .flatMapLatest { month ->
             val zone = ZoneId.systemDefault()
@@ -362,6 +365,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     "🚫 已記錄日誌，並標記「已黑名單忽略」"
                 is NotificationProcessResult.NotParsed ->
                     "ℹ️ 已記錄日誌，原因：${result.reason}"
+                NotificationProcessResult.IgnoredNotTransactionLike ->
+                    "🧹 已略過非交易雜訊（未寫入日誌）"
                 NotificationProcessResult.IgnoredDisabled -> "監聽已暫停"
                 NotificationProcessResult.IgnoredNotWhitelisted -> "不在白名單內"
             }
@@ -458,6 +463,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 years <= 0 -> "已設為永久保留所有記帳紀錄"
                 deleted > 0 -> "已設為保留 $years 年（已自動清理 $deleted 筆過期紀錄）"
                 else -> "已設為自動保留最近 $years 年記帳紀錄"
+            }
+        }
+    }
+
+    fun toggleLogOnlyTransactionLike(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferences.setLogOnlyTransactionLike(enabled)
+            _message.value = if (enabled) {
+                "已開啟：非白名單 App 只記錄似交易通知"
+            } else {
+                "已關閉：記錄所有 App 的全部通知（除錯模式）"
             }
         }
     }

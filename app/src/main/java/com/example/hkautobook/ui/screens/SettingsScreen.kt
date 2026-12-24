@@ -89,6 +89,7 @@ fun SettingsScreen(
     recentSeenApps: List<Pair<String, String>>,
     customExclusionKeywords: List<String>,
     transactionRetentionYears: Int,
+    isLogOnlyTransactionLike: Boolean,
     isAutoUpdateFxRates: Boolean,
     cachedFxRates: Map<String, Double>,
     lastFxUpdateMs: Long,
@@ -109,6 +110,7 @@ fun SettingsScreen(
     onAddCustomExclusionKeywords: (String) -> Unit,
     onRemoveCustomExclusionKeyword: (String) -> Unit,
     onSelectTransactionRetentionYears: (Int) -> Unit,
+    onToggleLogOnlyTransactionLike: (Boolean) -> Unit,
     onToggleAutoUpdateFxRates: (Boolean) -> Unit,
     onRefreshFxRatesNow: () -> Unit,
     onCheckForUpdatesNow: () -> Unit,
@@ -360,12 +362,19 @@ fun SettingsScreen(
                 )
                 if (isAllowAllApps) {
                     Spacer(modifier = Modifier.height(6.dp))
+                    SwitchRow(
+                        title = "日誌只記似交易通知（白名單 App 除外）",
+                        subtitle = "預設開啟：白名單銀行／錢包 100% 全記；其他 App 只在含金額、幣別或交易字眼時才寫入日誌，並自動略過音樂／導航等常駐通知",
+                        checked = isLogOnlyTransactionLike,
+                        onCheckedChange = onToggleLogOnlyTransactionLike
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = MaterialTheme.colorScheme.surfaceContainer
                     ) {
                         Text(
-                            text = "⚠️ 注意：聊天訊息（如 WhatsApp）或促銷通知如包含金額與交易字眼，有機會誤記或增加「通知日誌」數量；全部離線只存本機。",
+                            text = "⚠️ 注意：聊天訊息（如 WhatsApp）或促銷通知如包含金額與交易字眼，仍有機會進入日誌供你檢查或加入黑名單；全部離線只存本機。",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
