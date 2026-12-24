@@ -84,7 +84,7 @@ class DefaultTransactionParser : TransactionParser {
         val result = parsed ?: return ParseOutcome.Ignored(RawNotificationEntity.REASON_NO_AMOUNT)
         val finalTx = if (treatTopUpAsTransfer &&
             result.type == TransactionEntity.TYPE_EXPENSE &&
-            GenericAmountParser.isTransferText("$title $text")
+            GenericAmountParser.isTransferText("$title $text", packageName)
         ) {
             result.copy(
                 type = TransactionEntity.TYPE_TRANSFER,

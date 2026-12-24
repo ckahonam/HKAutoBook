@@ -51,10 +51,36 @@ object GenericAmountParser {
         "deposit", "deposited", "cashback", "salary", "payroll", "incoming"
     )
 
-    private val TRANSFER_KEYWORDS = listOf(
-        "自動增值", "增值", "aavs", "top-up", "top up", "topup",
+    private val REPAYMENT_KEYWORDS = listOf(
         "信用卡還款", "繳付信用卡", "繳交卡數", "卡數",
         "credit card payment", "card repayment", "repayment"
+    )
+
+    private val TOPUP_KEYWORDS = listOf(
+        "自動增值", "增值", "aavs", "top-up", "top up", "topup"
+    )
+
+    // 會再產生二次消費通知嘅儲值錢包／交通卡（排除單純英文 "wallet" 以免誤配 Google/Samsung Wallet 付款字眼）
+    private val WALLET_TOPUP_ENTITY_KEYWORDS = listOf(
+        "八達通", "octopus", "aavs",
+        "payme", "alipay", "支付寶", "wechat", "微信",
+        "tap & go", "tapngo", "拍住賞", "tng", "boc pay", "bocpay",
+        "電子錢包", "錢包", "e-wallet", "ewallet"
+    )
+
+    private val WALLET_TOPUP_PACKAGES = setOf(
+        "com.octopuscards.nfc_reader",
+        "hk.com.hsbc.paymefromhsbc",
+        "hk.alipay.wallet",
+        "com.tencent.mm",
+        "com.bochk.bocpay"
+    )
+
+    // 電訊商 / SIM 卡增值屬真實電話費支出，唔會再有二次扣帳，必須保留為 EXPENSE
+    private val TELECOM_SIM_KEYWORDS = listOf(
+        "sosim", "club sim", "clubsim", "birdie", "自由鳥", "3hk", "3香港",
+        "csl", "smartone", "數碼通", "cmhk", "中移動", "中國移動",
+        "mysim", "lucky sim", "luckysim", "sun mobile", "儲值卡", "電話卡", "上網卡", "數據卡", "sim卡"
     )
 
     private val EXPENSE_KEYWORDS = listOf(
@@ -63,9 +89,26 @@ object GenericAmountParser {
         "purchase", "paid", "payment", "spent", "charged", "debited", "top-up", "top up", "transaction"
     )
 
-    fun isTransferText(text: String): Boolean {
+    /**
+     * 方案 A（白名單制）：
+     * 1. 信用卡還款一律視為 TRANSFER。
+     * 2. 只有當通知含增值字眼，且非電訊／SIM 卡，並屬於八達通 AAVS／電子錢包（文字或來源 App），
+     *    先會歸類為 TRANSFER（避免 double count）；其他商戶（如 SoSIM、會籍／咖啡卡）正常計入支出。
+     */
+    fun isTransferText(text: String, packageName: String = ""): Boolean {
         val lower = text.lowercase(Locale.ENGLISH)
-        return TRANSFER_KEYWORDS.any { lower.contains(it.lowercase(Locale.ENGLISH)) }
+        if (REPAYMENT_KEYWORDS.any { lower.contains(it.lowercase(Locale.ENGLISH)) }) {
+            return true
+        }
+        if (TOPUP_KEYWORDS.none { lower.contains(it.lowercase(Locale.ENGLISH)) }) {
+            return false
+        }
+        if (TELECOM_SIM_KEYWORDS.any { lower.contains(it.lowercase(Locale.ENGLISH)) }) {
+            return false
+        }
+        if (lower.contains("aavs")) return true
+        if (packageName in WALLET_TOPUP_PACKAGES) return true
+        return WALLET_TOPUP_ENTITY_KEYWORDS.any { lower.contains(it.lowercase(Locale.ENGLISH)) }
     }
 
     // 用於在「折合/約/≈」後方提示 HKD 金額，或作為多金額判斷輔助

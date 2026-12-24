@@ -36,6 +36,7 @@ data class RawNotificationEntity(
         const val REASON_BLACKLISTED = "已黑名單忽略"
         const val REASON_CUSTOM_KEYWORD_PREFIX = "命中自訂過濾字："
         const val REASON_FAILED_TX = "交易失敗或已取消"
+        const val REASON_SCHEDULED_NOTICE = "預約／設定提醒（未扣帳）"
         const val REASON_EXCLUDED_BUILTIN = "命中內置過濾規則"
         const val REASON_NO_TX_HINT = "缺少交易關鍵字"
         const val REASON_NO_AMOUNT = "無有效金額"

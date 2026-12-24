@@ -413,4 +413,66 @@ class HongKongBankRulesTest {
         assertEquals(true, rules.looksLikeTransactionNotification("Billing", "Your monthly invoice has been billed"))
         assertEquals(true, rules.looksLikeTransactionNotification("KeeTa", "恭喜你獲得 $100 優惠券"))
     }
+
+    @Test
+    fun `scheduled SoSIM auto top-up setting SMS and upcoming charge alerts are ignored`() {
+        val sosimSms = parser.parseWithReason(
+            packageName = "com.google.android.apps.messaging",
+            title = "#SoSIM",
+            text = "[SoSIM提示] 自動增值設定：\n你的賬戶 (67533434) 將於每月1號以已登記的信用卡增值 HK$41。\n你可於賬戶主頁 > 設定 > 自動增值 內隨時更改設定。"
+        ) as com.example.hkautobook.parser.ParseOutcome.Ignored
+        assertEquals(
+            com.example.hkautobook.data.local.RawNotificationEntity.REASON_SCHEDULED_NOTICE,
+            sosimSms.reason
+        )
+
+        val upcomingEn = parser.parseWithReason(
+            packageName = "com.google.android.gm",
+            title = "Subscription Reminder",
+            text = "Your plan of HK$78.00 will be charged automatically next week."
+        ) as com.example.hkautobook.parser.ParseOutcome.Ignored
+        assertEquals(
+            com.example.hkautobook.data.local.RawNotificationEntity.REASON_SCHEDULED_NOTICE,
+            upcomingEn.reason
+        )
+    }
+
+    @Test
+    fun `scheme A marks wallet and octopus top-ups as TRANSFER while SoSIM and merchant top-ups stay EXPENSE`() {
+        val sosimCharge = parser.parse(
+            packageName = "com.samsung.android.spay",
+            title = "付款通知",
+            text = "HK$41.00 - SoSIM 自動增值 交易成功",
+            treatTopUpAsTransfer = true
+        )
+        assertNotNull(sosimCharge)
+        assertEquals(TransactionEntity.TYPE_EXPENSE, sosimCharge!!.type)
+
+        val starbucksTopUp = parser.parse(
+            packageName = "hk.com.hsbc.hsbchkmobilebanking",
+            title = "交易通知",
+            text = "您已於 Starbucks Card 增值 HK$100.00",
+            treatTopUpAsTransfer = true
+        )
+        assertNotNull(starbucksTopUp)
+        assertEquals(TransactionEntity.TYPE_EXPENSE, starbucksTopUp!!.type)
+
+        val paymeTopUp = parser.parse(
+            packageName = "hk.com.hsbc.hsbchkmobilebanking",
+            title = "轉帳通知",
+            text = "您已為 PayMe 增值 HK$500.00",
+            treatTopUpAsTransfer = true
+        )
+        assertNotNull(paymeTopUp)
+        assertEquals(TransactionEntity.TYPE_TRANSFER, paymeTopUp!!.type)
+
+        val octopusAppTopUp = parser.parse(
+            packageName = "com.octopuscards.nfc_reader",
+            title = "自動增值",
+            text = "已完成自動增值 HK$500.00",
+            treatTopUpAsTransfer = true
+        )
+        assertNotNull(octopusAppTopUp)
+        assertEquals(TransactionEntity.TYPE_TRANSFER, octopusAppTopUp!!.type)
+    }
 }

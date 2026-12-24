@@ -52,6 +52,24 @@ object HongKongBankRules {
         """(?:未能|無法|无法)(?:成功|即時|如期|自動|顺利|順利|正常|繼續|暫時|為您|為你|幫你|幫您)?(?:過數|过数|過帳|過賬|轉帳|轉賬|转账|自動轉帳|自動轉賬|付款|支付|扣帳|扣賬|扣款|扣除|增值|完成|處理|处理|成功|進行|授權|執行|收到|收款|存入|入帳|入賬|兌現|繳費|繳付|還款|過戶|辦妥)"""
     )
 
+    // 預約／設定變更／未來扣帳提醒（未真正扣帳，如 SoSIM「自動增值設定：將於每月1號增值 HK$41」）
+    private val SCHEDULED_NOTICE_KEYWORDS = listOf(
+        "自動增值設定", "自動轉帳設定", "自動轉賬設定", "自動付款設定", "隨時更改設定",
+        "到期提醒", "到期提示", "還款提示", "繳費提示", "續費提醒", "自動續費通知",
+        "will be charged", "will be debited", "will be deducted", "will be topped up",
+        "will renew", "will auto-renew", "upcoming payment", "upcoming charge",
+        "scheduled payment", "auto top-up setting", "auto-pay setting", "autopay setting",
+        "payment due", "due date reminder"
+    )
+
+    private val FUTURE_CHARGE_ZH_REGEX = Regex(
+        """將於[^。\n]{0,24}(?:扣帳|扣賬|扣款|過數|過帳|過賬|轉帳|轉賬|增值|繳付|繳費|還款|收取|自動續費|續期|執行|生效)"""
+    )
+
+    private val UPCOMING_CHARGE_ZH_REGEX = Regex(
+        """即將(?:扣帳|扣賬|扣款|過數|過帳|過賬|轉帳|轉賬|增值|繳付|繳費|還款|到期|續費|自動續費)"""
+    )
+
     // 取消類通知（若同時含「退款 / 退回 / refund」，則屬真實退款收入，不應排除）
     private val CANCELLED_TRANSACTION_KEYWORDS = listOf(
         "已取消", "取消交易", "交易取消", "付款取消", "轉帳取消", "轉賬取消",
@@ -97,6 +115,12 @@ object HongKongBankRules {
 
         if (STRICT_EXCLUSION_KEYWORDS.any { combined.contains(it.lowercase()) }) {
             return RawNotificationEntity.REASON_EXCLUDED_BUILTIN
+        }
+        if (SCHEDULED_NOTICE_KEYWORDS.any { combined.contains(it.lowercase()) } ||
+            FUTURE_CHARGE_ZH_REGEX.containsMatchIn(combined) ||
+            UPCOMING_CHARGE_ZH_REGEX.containsMatchIn(combined)
+        ) {
+            return RawNotificationEntity.REASON_SCHEDULED_NOTICE
         }
         if (FAILED_TRANSACTION_KEYWORDS.any { combined.contains(it.lowercase()) } ||
             FAILED_ZH_REGEX.containsMatchIn(combined)
