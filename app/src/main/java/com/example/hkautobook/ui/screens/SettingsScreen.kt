@@ -22,8 +22,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CurrencyExchange
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.FileDownload
@@ -39,9 +42,11 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -80,6 +85,10 @@ fun SettingsScreen(
     keepAliveRestoreHours: Int,
     treatTopUpAsTransfer: Boolean,
     isAllowAllApps: Boolean,
+    blacklistedPackages: Set<String>,
+    recentSeenApps: List<Pair<String, String>>,
+    customExclusionKeywords: List<String>,
+    transactionRetentionYears: Int,
     isAutoUpdateFxRates: Boolean,
     cachedFxRates: Map<String, Double>,
     lastFxUpdateMs: Long,
@@ -96,6 +105,10 @@ fun SettingsScreen(
     onSelectKeepAliveRestoreHours: (Int) -> Unit,
     onToggleTreatTopUpAsTransfer: (Boolean) -> Unit,
     onToggleAllowAllApps: (Boolean) -> Unit,
+    onTogglePackageBlacklisted: (String, Boolean, String) -> Unit,
+    onAddCustomExclusionKeywords: (String) -> Unit,
+    onRemoveCustomExclusionKeyword: (String) -> Unit,
+    onSelectTransactionRetentionYears: (Int) -> Unit,
     onToggleAutoUpdateFxRates: (Boolean) -> Unit,
     onRefreshFxRatesNow: () -> Unit,
     onCheckForUpdatesNow: () -> Unit,
@@ -103,6 +116,7 @@ fun SettingsScreen(
     onInstallUpdateClick: (UpdateInfo) -> Unit,
     onTogglePackage: (String, Boolean) -> Unit,
     onResetWhitelist: () -> Unit,
+    onReopenOnboarding: () -> Unit,
     onExportCsvClick: () -> Unit,
     onClearAllData: () -> Unit,
     onRefreshPermissions: () -> Unit
@@ -110,6 +124,8 @@ fun SettingsScreen(
     val context = LocalContext.current
     var showClearDialog by remember { mutableStateOf(false) }
     var pendingNotificationTarget by remember { mutableStateOf<String?>(null) }
+    var manualBlacklistPkg by remember { mutableStateOf("") }
+    var manualKeywordInput by remember { mutableStateOf("") }
 
     val postNotificationLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -222,9 +238,17 @@ fun SettingsScreen(
                         granted = permissionStatus.postNotificationsGranted,
                         actionText = "立即授權",
                         onAction = {
+                            pendingNotificationTarget = null
                             postNotificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                         }
                     )
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = onReopenOnboarding,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("重新開啟設定引導頁（幫屋企人逐步設定）")
                 }
             }
         }
@@ -411,6 +435,166 @@ fun SettingsScreen(
             }
         }
 
+        // App 黑名單與自訂過濾關鍵字
+        item {
+            SectionCard(title = "App 黑名單與自訂過濾", icon = Icons.Rounded.Block) {
+                Text(
+                    text = "黑名單 App 嘅通知仍會保留於「日誌」（標記為「已黑名單忽略」），但唔會自動記帳。開住「所有 App」時特別實用。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = manualBlacklistPkg,
+                        onValueChange = { manualBlacklistPkg = it },
+                        placeholder = { Text("輸入套件名，如 com.whatsapp") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            val pkg = manualBlacklistPkg.trim()
+                            if (pkg.isNotBlank()) {
+                                onTogglePackageBlacklisted(pkg, true, DefaultWhitelistApps.displayNameFor(pkg))
+                                manualBlacklistPkg = ""
+                            }
+                        }
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("加入")
+                    }
+                }
+
+                if (blacklistedPackages.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "目前黑名單 (${blacklistedPackages.size})",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        blacklistedPackages.sorted().forEach { pkg ->
+                            val label = recentSeenApps.firstOrNull { it.first == pkg }?.second
+                                ?: DefaultWhitelistApps.displayNameFor(pkg)
+                            InputChip(
+                                selected = true,
+                                onClick = { onTogglePackageBlacklisted(pkg, false, label) },
+                                label = { Text(label) },
+                                trailingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "移除",
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+
+                val pickableApps = remember(recentSeenApps, blacklistedPackages) {
+                    recentSeenApps.filter { (pkg, _) -> pkg !in blacklistedPackages }.take(12)
+                }
+                if (pickableApps.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "從最近見過嘅 App 快速加入黑名單",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        pickableApps.forEach { (pkg, appName) ->
+                            FilterChip(
+                                selected = false,
+                                onClick = { onTogglePackageBlacklisted(pkg, true, appName) },
+                                label = { Text("+ $appName") }
+                            )
+                        }
+                    }
+                }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+
+                Text(
+                    text = "自訂過濾關鍵字（普通字眼，唔分大細楷）",
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = "標題或內文包含以下字眼即略過記帳（仍會記於日誌並顯示命中字眼）。支援用逗號一次加多個。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = manualKeywordInput,
+                        onValueChange = { manualKeywordInput = it },
+                        placeholder = { Text("例：積分, 預約成功, 優惠") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            if (manualKeywordInput.isNotBlank()) {
+                                onAddCustomExclusionKeywords(manualKeywordInput)
+                                manualKeywordInput = ""
+                            }
+                        }
+                    ) {
+                        Text("新增")
+                    }
+                }
+                if (customExclusionKeywords.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        customExclusionKeywords.forEach { kw ->
+                            InputChip(
+                                selected = true,
+                                onClick = { onRemoveCustomExclusionKeyword(kw) },
+                                label = { Text(kw) },
+                                trailingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "移除",
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // 外幣匯率折算
         item {
             SectionCard(title = "外幣匯率折算 (HKD)", icon = Icons.Rounded.CurrencyExchange) {
@@ -498,6 +682,36 @@ fun SettingsScreen(
                     Icon(Icons.Rounded.FileDownload, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("匯出 CSV 備份（Google Sheets 兼容）")
+                }
+                HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+                Text(
+                    text = "記帳紀錄保留期限",
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = if (transactionRetentionYears <= 0) {
+                        "永久保存所有正式記帳紀錄（原始日誌仍自動只留 30 日）"
+                    } else {
+                        "自動只保留最近 $transactionRetentionYears 年記帳紀錄，過期會靜默清理（3 年紀錄一般 < 1 MB）"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(1 to "1 年", 2 to "2 年", 3 to "3 年（預設）", 0 to "永久").forEach { (years, label) ->
+                        FilterChip(
+                            selected = transactionRetentionYears == years,
+                            onClick = { onSelectTransactionRetentionYears(years) },
+                            label = { Text(label) }
+                        )
+                    }
                 }
                 HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
                 SwitchRow(

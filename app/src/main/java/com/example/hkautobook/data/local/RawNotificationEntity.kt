@@ -21,5 +21,24 @@ data class RawNotificationEntity(
     val title: String,
     val text: String,
     val timestamp: Long = System.currentTimeMillis(),
-    val isParsed: Boolean = false
-)
+    val isParsed: Boolean = false,
+    val statusReason: String = ""
+) {
+    fun displayReason(): String {
+        if (statusReason.isNotBlank()) return statusReason
+        return if (isParsed) REASON_SAVED else REASON_LEGACY_UNPARSED
+    }
+
+    companion object {
+        const val REASON_SAVED = "已記帳"
+        const val REASON_DUPLICATE_EXACT = "已略過（完全重複）"
+        const val REASON_DUPLICATE_CROSS = "已略過（跨 App 重複）"
+        const val REASON_BLACKLISTED = "已黑名單忽略"
+        const val REASON_CUSTOM_KEYWORD_PREFIX = "命中自訂過濾字："
+        const val REASON_FAILED_TX = "交易失敗或已取消"
+        const val REASON_EXCLUDED_BUILTIN = "命中內置過濾規則"
+        const val REASON_NO_TX_HINT = "缺少交易關鍵字"
+        const val REASON_NO_AMOUNT = "無有效金額"
+        const val REASON_LEGACY_UNPARSED = "未辨識"
+    }
+}

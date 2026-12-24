@@ -114,6 +114,9 @@ class UserPreferences(private val context: Context) {
         val LAST_NOTIFIED_UPDATE_TAG = stringPreferencesKey("last_notified_update_tag")
         val KEEP_ALIVE_RESTORE_HOURS = intPreferencesKey("keep_alive_restore_hours")
         val TREAT_TOPUP_AS_TRANSFER = booleanPreferencesKey("treat_topup_as_transfer")
+        val BLACKLISTED_PACKAGES = stringSetPreferencesKey("blacklisted_packages")
+        val CUSTOM_EXCLUSION_KEYWORDS = stringSetPreferencesKey("custom_exclusion_keywords")
+        val TRANSACTION_RETENTION_YEARS = intPreferencesKey("transaction_retention_years")
     }
 
     val isListeningEnabled: Flow<Boolean> = context.dataStore.data
@@ -130,6 +133,20 @@ class UserPreferences(private val context: Context) {
 
     val treatTopUpAsTransfer: Flow<Boolean> = context.dataStore.data
         .map { prefs -> prefs[Keys.TREAT_TOPUP_AS_TRANSFER] ?: true }
+
+    val blacklistedPackages: Flow<Set<String>> = context.dataStore.data
+        .map { prefs -> prefs[Keys.BLACKLISTED_PACKAGES] ?: emptySet() }
+
+    val customExclusionKeywords: Flow<List<String>> = context.dataStore.data
+        .map { prefs ->
+            (prefs[Keys.CUSTOM_EXCLUSION_KEYWORDS] ?: emptySet())
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+                .sorted()
+        }
+
+    val transactionRetentionYears: Flow<Int> = context.dataStore.data
+        .map { prefs -> prefs[Keys.TRANSACTION_RETENTION_YEARS] ?: 3 }
 
     val isNotifyAppUpdates: Flow<Boolean> = context.dataStore.data
         .map { prefs -> prefs[Keys.NOTIFY_APP_UPDATES] ?: true }
@@ -273,6 +290,51 @@ class UserPreferences(private val context: Context) {
         }
     }
 
+    suspend fun setPackageBlacklisted(packageName: String, blacklisted: Boolean) {
+        val clean = packageName.trim()
+        if (clean.isBlank()) return
+        context.dataStore.edit { prefs ->
+            val current = (prefs[Keys.BLACKLISTED_PACKAGES] ?: emptySet()).toMutableSet()
+            if (blacklisted) current.add(clean) else current.remove(clean)
+            prefs[Keys.BLACKLISTED_PACKAGES] = current
+        }
+    }
+
+    suspend fun addCustomExclusionKeywords(rawInput: String): Int {
+        val additions = rawInput
+            .split(',', '，', '\n', '、', ';', '；')
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+        if (additions.isEmpty()) return 0
+        var addedCount = 0
+        context.dataStore.edit { prefs ->
+            val current = (prefs[Keys.CUSTOM_EXCLUSION_KEYWORDS] ?: emptySet()).toMutableSet()
+            val lowerExisting = current.map { it.lowercase() }.toMutableSet()
+            for (kw in additions) {
+                if (lowerExisting.add(kw.lowercase())) {
+                    current.add(kw)
+                    addedCount++
+                }
+            }
+            prefs[Keys.CUSTOM_EXCLUSION_KEYWORDS] = current
+        }
+        return addedCount
+    }
+
+    suspend fun removeCustomExclusionKeyword(keyword: String) {
+        context.dataStore.edit { prefs ->
+            val current = (prefs[Keys.CUSTOM_EXCLUSION_KEYWORDS] ?: emptySet()).toMutableSet()
+            current.removeAll { it.equals(keyword, ignoreCase = true) }
+            prefs[Keys.CUSTOM_EXCLUSION_KEYWORDS] = current
+        }
+    }
+
+    suspend fun setTransactionRetentionYears(years: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.TRANSACTION_RETENTION_YEARS] = years.coerceAtLeast(0)
+        }
+    }
+
     suspend fun isPackageEnabledNow(packageName: String): Boolean {
         val enabledSet = enabledPackages.first()
         return packageName in enabledSet
@@ -287,6 +349,12 @@ class UserPreferences(private val context: Context) {
     suspend fun getKeepAliveRestoreHoursNow(): Int = keepAliveRestoreHours.first()
 
     suspend fun isTreatTopUpAsTransferNow(): Boolean = treatTopUpAsTransfer.first()
+
+    suspend fun getBlacklistedPackagesNow(): Set<String> = blacklistedPackages.first()
+
+    suspend fun getCustomExclusionKeywordsNow(): List<String> = customExclusionKeywords.first()
+
+    suspend fun getTransactionRetentionYearsNow(): Int = transactionRetentionYears.first()
 
     suspend fun isNotifyAppUpdatesNow(): Boolean = isNotifyAppUpdates.first()
 

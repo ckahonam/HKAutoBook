@@ -1,5 +1,6 @@
 package com.example.hkautobook.parser.rules
 
+import com.example.hkautobook.data.local.RawNotificationEntity
 import com.example.hkautobook.data.local.TransactionEntity
 import com.example.hkautobook.parser.ParsedTransaction
 
@@ -78,35 +79,58 @@ object HongKongBankRules {
         "com.samsung.android.spay"
     )
 
-    fun isExcludedNotification(
+    fun findExclusionReason(
         title: String,
         text: String,
-        requireTransactionHint: Boolean = true
-    ): Boolean {
+        requireTransactionHint: Boolean = true,
+        customExclusionKeywords: List<String> = emptyList()
+    ): String? {
         val combined = "$title $text".lowercase()
-        if (combined.isBlank()) return true
+        if (combined.isBlank()) return RawNotificationEntity.REASON_NO_TX_HINT
+
+        val matchedCustom = customExclusionKeywords
+            .map { it.trim() }
+            .firstOrNull { it.isNotBlank() && combined.contains(it.lowercase()) }
+        if (matchedCustom != null) {
+            return "${RawNotificationEntity.REASON_CUSTOM_KEYWORD_PREFIX}$matchedCustom"
+        }
+
         if (STRICT_EXCLUSION_KEYWORDS.any { combined.contains(it.lowercase()) }) {
-            return true
+            return RawNotificationEntity.REASON_EXCLUDED_BUILTIN
         }
         if (FAILED_TRANSACTION_KEYWORDS.any { combined.contains(it.lowercase()) } ||
             FAILED_ZH_REGEX.containsMatchIn(combined)
         ) {
-            return true
+            return RawNotificationEntity.REASON_FAILED_TX
         }
         val isCancelled = CANCELLED_TRANSACTION_KEYWORDS.any { combined.contains(it.lowercase()) }
         val isRefund = REFUND_ALLOW_KEYWORDS.any { combined.contains(it.lowercase()) }
         if (isCancelled && !isRefund) {
-            return true
+            return RawNotificationEntity.REASON_FAILED_TX
         }
         val hasTransactionHint = TRANSACTION_HINT_KEYWORDS.any { combined.contains(it.lowercase()) }
         if (requireTransactionHint) {
-            return !hasTransactionHint
+            return if (!hasTransactionHint) RawNotificationEntity.REASON_NO_TX_HINT else null
         }
         val hasCurrencySymbol = combined.contains("hk$") || combined.contains("hkd") ||
             combined.contains("cny") || combined.contains("rmb") || combined.contains("人民幣") ||
             combined.contains("jpy") || combined.contains("usd") || combined.contains("mop") ||
             combined.contains("$") || combined.contains("¥") || combined.contains("￥")
-        return !hasTransactionHint && !hasCurrencySymbol
+        return if (!hasTransactionHint && !hasCurrencySymbol) RawNotificationEntity.REASON_NO_TX_HINT else null
+    }
+
+    fun isExcludedNotification(
+        title: String,
+        text: String,
+        requireTransactionHint: Boolean = true,
+        customExclusionKeywords: List<String> = emptyList()
+    ): Boolean {
+        return findExclusionReason(
+            title = title,
+            text = text,
+            requireTransactionHint = requireTransactionHint,
+            customExclusionKeywords = customExclusionKeywords
+        ) != null
     }
 
     /**

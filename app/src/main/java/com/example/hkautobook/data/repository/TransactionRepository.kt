@@ -44,8 +44,8 @@ class TransactionRepository(
     suspend fun insertRawNotification(rawNotification: RawNotificationEntity): Long =
         dao.insertRawNotification(rawNotification)
 
-    suspend fun updateRawNotificationParsedStatus(id: Long, isParsed: Boolean) =
-        dao.updateRawNotificationParsedStatus(id, isParsed)
+    suspend fun updateRawNotificationStatus(id: Long, isParsed: Boolean, statusReason: String) =
+        dao.updateRawNotificationStatus(id, isParsed, statusReason)
 
     suspend fun deleteRawNotificationById(id: Long) =
         dao.deleteRawNotificationById(id)
@@ -58,6 +58,15 @@ class TransactionRepository(
         return dao.deleteRawNotificationsOlderThan(cutoffMs)
     }
 
+    suspend fun pruneOldTransactions(
+        retentionYears: Int = DEFAULT_TRANSACTION_RETENTION_YEARS,
+        nowMs: Long = System.currentTimeMillis()
+    ): Int {
+        if (retentionYears <= 0) return 0
+        val cutoffMs = nowMs - retentionYears.toLong() * DAYS_PER_YEAR * MILLIS_PER_DAY
+        return dao.deleteTransactionsOlderThan(cutoffMs)
+    }
+
     suspend fun deleteAllRawNotifications() =
         dao.deleteAllRawNotifications()
 
@@ -68,6 +77,8 @@ class TransactionRepository(
 
     companion object {
         const val RAW_LOG_RETENTION_DAYS = 30L
+        const val DAYS_PER_YEAR = 365L
+        const val DEFAULT_TRANSACTION_RETENTION_YEARS = 3
         const val MILLIS_PER_DAY = 24L * 60L * 60L * 1000L
         const val RAW_LOG_RETENTION_MS = RAW_LOG_RETENTION_DAYS * MILLIS_PER_DAY
     }

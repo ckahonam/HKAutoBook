@@ -367,4 +367,36 @@ class HongKongBankRulesTest {
         assertEquals(48.0, validAlert!!.amount, 0.001)
         assertEquals(TransactionEntity.TYPE_EXPENSE, validAlert.type)
     }
+
+    @Test
+    fun `parseWithReason reports custom keyword, failed tx, builtin promo, missing hint, and missing amount`() {
+        val custom = parser.parseWithReason(
+            packageName = "com.example.shop",
+            title = "預約提醒",
+            text = "您已付款預約 HK$100.00",
+            customExclusionKeywords = listOf("預約")
+        ) as com.example.hkautobook.parser.ParseOutcome.Ignored
+        assertEquals("命中自訂過濾字：預約", custom.reason)
+
+        val failed = parser.parseWithReason(
+            packageName = "com.google.android.gm",
+            title = "過數通知",
+            text = "未能過數 HK$500.00"
+        ) as com.example.hkautobook.parser.ParseOutcome.Ignored
+        assertEquals(com.example.hkautobook.data.local.RawNotificationEntity.REASON_FAILED_TX, failed.reason)
+
+        val noHint = parser.parseWithReason(
+            packageName = "com.whatsapp",
+            title = "阿明",
+            text = "今晚食咩 HK$50"
+        ) as com.example.hkautobook.parser.ParseOutcome.Ignored
+        assertEquals(com.example.hkautobook.data.local.RawNotificationEntity.REASON_NO_TX_HINT, noHint.reason)
+
+        val noAmount = parser.parseWithReason(
+            packageName = "hk.com.hsbc.hsbchkmobilebanking",
+            title = "交易通知",
+            text = "您的付款已完成，詳情請登入查閱。"
+        ) as com.example.hkautobook.parser.ParseOutcome.Ignored
+        assertEquals(com.example.hkautobook.data.local.RawNotificationEntity.REASON_NO_AMOUNT, noAmount.reason)
+    }
 }

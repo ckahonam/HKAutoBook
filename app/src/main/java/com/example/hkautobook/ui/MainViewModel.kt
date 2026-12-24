@@ -97,6 +97,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val treatTopUpAsTransfer: StateFlow<Boolean> = userPreferences.treatTopUpAsTransfer
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
+    val blacklistedPackages: StateFlow<Set<String>> = userPreferences.blacklistedPackages
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    val customExclusionKeywords: StateFlow<List<String>> = userPreferences.customExclusionKeywords
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val transactionRetentionYears: StateFlow<Int> = userPreferences.transactionRetentionYears
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 3)
+
     private val monthTransactions: StateFlow<List<TransactionEntity>> = _selectedMonth
         .flatMapLatest { month ->
             val zone = ZoneId.systemDefault()
@@ -233,6 +242,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             repository.pruneOldRawNotifications()
+            val retentionYears = userPreferences.getTransactionRetentionYearsNow()
+            repository.pruneOldTransactions(retentionYears)
         }
         viewModelScope.launch {
             maybeRefreshFxRatesIfDue()
@@ -332,7 +343,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 title = sample.title,
                 text = sample.text,
                 timestamp = System.currentTimeMillis(),
-                treatTopUpAsTransfer = treatTopUpAsTransfer.value
+                treatTopUpAsTransfer = treatTopUpAsTransfer.value,
+                blacklistedPackages = blacklistedPackages.value,
+                customExclusionKeywords = customExclusionKeywords.value
             )
             _message.value = when (result) {
                 is NotificationProcessResult.Saved ->
@@ -345,8 +358,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     "🛡️ 已攔截重複（$reasonText）"
                 }
+                is NotificationProcessResult.IgnoredBlacklisted ->
+                    "🚫 已記錄日誌，並標記「已黑名單忽略」"
                 is NotificationProcessResult.NotParsed ->
-                    "ℹ️ 已記錄日誌，但未解析為交易（如 OTP / 非交易通知）"
+                    "ℹ️ 已記錄日誌，原因：${result.reason}"
                 NotificationProcessResult.IgnoredDisabled -> "監聽已暫停"
                 NotificationProcessResult.IgnoredNotWhitelisted -> "不在白名單內"
             }
@@ -400,6 +415,49 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 "已開啟：增值／還款視為轉帳（不計入支出）"
             } else {
                 "已關閉：增值／還款將直接計入支出"
+            }
+        }
+    }
+
+    fun togglePackageBlacklisted(packageName: String, blacklisted: Boolean, displayName: String = packageName) {
+        val clean = packageName.trim()
+        if (clean.isBlank()) return
+        viewModelScope.launch {
+            userPreferences.setPackageBlacklisted(clean, blacklisted)
+            _message.value = if (blacklisted) {
+                "已將「$displayName」加入黑名單（仍保留於日誌供檢查）"
+            } else {
+                "已將「$displayName」移出黑名單"
+            }
+        }
+    }
+
+    fun addCustomExclusionKeywords(rawInput: String) {
+        viewModelScope.launch {
+            val count = userPreferences.addCustomExclusionKeywords(rawInput)
+            _message.value = if (count > 0) {
+                "已新增 $count 個自訂過濾關鍵字"
+            } else {
+                "未新增新關鍵字（請檢查是否空白或重複）"
+            }
+        }
+    }
+
+    fun removeCustomExclusionKeyword(keyword: String) {
+        viewModelScope.launch {
+            userPreferences.removeCustomExclusionKeyword(keyword)
+            _message.value = "已移除過濾關鍵字「$keyword」"
+        }
+    }
+
+    fun setTransactionRetentionYears(years: Int) {
+        viewModelScope.launch {
+            userPreferences.setTransactionRetentionYears(years)
+            val deleted = repository.pruneOldTransactions(years)
+            _message.value = when {
+                years <= 0 -> "已設為永久保留所有記帳紀錄"
+                deleted > 0 -> "已設為保留 $years 年（已自動清理 $deleted 筆過期紀錄）"
+                else -> "已設為自動保留最近 $years 年記帳紀錄"
             }
         }
     }

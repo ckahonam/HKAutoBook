@@ -12,6 +12,7 @@ import com.example.hkautobook.data.local.TransactionEntity
 import com.example.hkautobook.data.preferences.DefaultWhitelistApps
 import com.example.hkautobook.data.repository.TransactionRepository
 import com.example.hkautobook.parser.DefaultTransactionParser
+import com.example.hkautobook.parser.ParseOutcome
 import com.example.hkautobook.parser.TransactionParser
 import com.example.hkautobook.util.DeduplicationHelper
 import com.example.hkautobook.util.DuplicateReason
@@ -24,14 +25,16 @@ import kotlinx.coroutines.launch
 sealed class NotificationProcessResult {
     data object IgnoredNotWhitelisted : NotificationProcessResult()
     data object IgnoredDisabled : NotificationProcessResult()
-    data class NotParsed(val rawLogId: Long) : NotificationProcessResult()
+    data class IgnoredBlacklisted(val rawLogId: Long) : NotificationProcessResult()
+    data class NotParsed(val rawLogId: Long, val reason: String) : NotificationProcessResult()
     data class SkippedDuplicate(val rawLogId: Long, val reason: DuplicateReason) : NotificationProcessResult()
     data class Saved(val rawLogId: Long, val transactionId: Long, val merchant: String, val amount: Double, val currency: String) : NotificationProcessResult()
 }
 
 /**
  * 核心通知監聽服務：僅讀取用戶白名單內的銀行 / 電子錢包 / 支付 App 通知，
- * 經解析引擎與跨 App 防重複機制後寫入本地 Room Database。
+ * 經黑名單、自訂過濾關鍵字、解析引擎與跨 App 防重複機制後寫入本地 Room Database，
+ * 並於原始通知日誌記錄詳細狀態原因。
  */
 class BookkeepingNotificationService : NotificationListenerService() {
 
@@ -79,16 +82,19 @@ class BookkeepingNotificationService : NotificationListenerService() {
             val isListening = app.userPreferences.isListeningEnabledNow()
             if (!isListening) return@launch
 
+            val blacklistedPackages = app.userPreferences.getBlacklistedPackagesNow()
             val allowAll = app.userPreferences.isAllowAllAppsNow()
             if (allowAll) {
                 if (pkg in IGNORED_SYSTEM_PACKAGES) return@launch
             } else {
                 val isWhitelisted = app.userPreferences.isPackageEnabledNow(pkg)
-                if (!isWhitelisted) return@launch
+                // 黑名單 App 若仍在白名單清單內，一樣寫入日誌並標記已黑名單忽略
+                if (!isWhitelisted && pkg !in blacklistedPackages) return@launch
             }
 
             val resolvedAppName = resolveAppLabel(pkg)
             val treatTopUpAsTransfer = app.userPreferences.isTreatTopUpAsTransferNow()
+            val customKeywords = app.userPreferences.getCustomExclusionKeywordsNow()
             processNotification(
                 repository = app.repository,
                 parser = parser,
@@ -97,16 +103,26 @@ class BookkeepingNotificationService : NotificationListenerService() {
                 title = title,
                 text = text,
                 timestamp = timestamp,
-                treatTopUpAsTransfer = treatTopUpAsTransfer
+                treatTopUpAsTransfer = treatTopUpAsTransfer,
+                blacklistedPackages = blacklistedPackages,
+                customExclusionKeywords = customKeywords
             )
-            maybePruneOldRawLogs(app.repository, timestamp)
+            val retentionYears = app.userPreferences.getTransactionRetentionYearsNow()
+            maybePruneOldData(app.repository, timestamp, retentionYears)
         }
     }
 
-    private suspend fun maybePruneOldRawLogs(repository: TransactionRepository, nowMs: Long) {
+    private suspend fun maybePruneOldData(
+        repository: TransactionRepository,
+        nowMs: Long,
+        retentionYears: Int
+    ) {
         if (nowMs - lastPruneTimestampMs >= PRUNE_INTERVAL_MS) {
             lastPruneTimestampMs = nowMs
-            runCatching { repository.pruneOldRawNotifications(nowMs) }
+            runCatching {
+                repository.pruneOldRawNotifications(nowMs)
+                repository.pruneOldTransactions(retentionYears, nowMs)
+            }
         }
     }
 
@@ -153,9 +169,11 @@ class BookkeepingNotificationService : NotificationListenerService() {
             title: String,
             text: String,
             timestamp: Long = System.currentTimeMillis(),
-            treatTopUpAsTransfer: Boolean = true
+            treatTopUpAsTransfer: Boolean = true,
+            blacklistedPackages: Set<String> = emptySet(),
+            customExclusionKeywords: List<String> = emptyList()
         ): NotificationProcessResult {
-            // 1. 紀錄白名單原始通知至除錯日誌
+            // 1. 紀錄原始通知至除錯日誌
             val rawLogId = repository.insertRawNotification(
                 RawNotificationEntity(
                     packageName = packageName,
@@ -163,18 +181,41 @@ class BookkeepingNotificationService : NotificationListenerService() {
                     title = title,
                     text = text,
                     timestamp = timestamp,
-                    isParsed = false
+                    isParsed = false,
+                    statusReason = ""
                 )
             )
 
-            // 2. 執行解析引擎
-            val parsed = parser.parse(
+            // 1b. 黑名單 App：仍保留於日誌供檢查與還原，但唔會自動記帳
+            if (packageName in blacklistedPackages) {
+                repository.updateRawNotificationStatus(
+                    rawLogId,
+                    isParsed = false,
+                    statusReason = RawNotificationEntity.REASON_BLACKLISTED
+                )
+                return NotificationProcessResult.IgnoredBlacklisted(rawLogId)
+            }
+
+            // 2. 執行解析引擎（含自訂過濾關鍵字）
+            val outcome = parser.parseWithReason(
                 packageName = packageName,
                 title = title,
                 text = text,
                 appName = appName,
-                treatTopUpAsTransfer = treatTopUpAsTransfer
-            ) ?: return NotificationProcessResult.NotParsed(rawLogId)
+                treatTopUpAsTransfer = treatTopUpAsTransfer,
+                customExclusionKeywords = customExclusionKeywords
+            )
+            val parsed = when (outcome) {
+                is ParseOutcome.Success -> outcome.transaction
+                is ParseOutcome.Ignored -> {
+                    repository.updateRawNotificationStatus(
+                        rawLogId,
+                        isParsed = false,
+                        statusReason = outcome.reason
+                    )
+                    return NotificationProcessResult.NotParsed(rawLogId, outcome.reason)
+                }
+            }
 
             // 3. 跨 App 去重與防誤殺檢查
             val rawHash = DeduplicationHelper.computeRawHash(title, text)
@@ -192,7 +233,16 @@ class BookkeepingNotificationService : NotificationListenerService() {
             )
 
             if (duplicateReason != DuplicateReason.NONE) {
-                repository.updateRawNotificationParsedStatus(rawLogId, isParsed = true)
+                val reasonLabel = when (duplicateReason) {
+                    DuplicateReason.EXACT_HASH -> RawNotificationEntity.REASON_DUPLICATE_EXACT
+                    DuplicateReason.CROSS_APP_MATCH -> RawNotificationEntity.REASON_DUPLICATE_CROSS
+                    DuplicateReason.NONE -> ""
+                }
+                repository.updateRawNotificationStatus(
+                    rawLogId,
+                    isParsed = true,
+                    statusReason = reasonLabel
+                )
                 Log.i(TAG, "Skipped duplicate ($duplicateReason) for $packageName ${parsed.currency} ${parsed.amount}")
                 return NotificationProcessResult.SkippedDuplicate(rawLogId, duplicateReason)
             }
@@ -213,7 +263,11 @@ class BookkeepingNotificationService : NotificationListenerService() {
                     isAutoCaptured = true
                 )
             )
-            repository.updateRawNotificationParsedStatus(rawLogId, isParsed = true)
+            repository.updateRawNotificationStatus(
+                rawLogId,
+                isParsed = true,
+                statusReason = RawNotificationEntity.REASON_SAVED
+            )
             return NotificationProcessResult.Saved(
                 rawLogId = rawLogId,
                 transactionId = txId,

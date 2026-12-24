@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -29,6 +30,7 @@ import com.example.hkautobook.ui.MainViewModel
 import com.example.hkautobook.ui.screens.AddEditSheet
 import com.example.hkautobook.ui.screens.DebugLogScreen
 import com.example.hkautobook.ui.screens.HomeScreen
+import com.example.hkautobook.ui.screens.OnboardingScreen
 import com.example.hkautobook.ui.screens.SettingsScreen
 import kotlinx.coroutines.launch
 
@@ -50,6 +52,8 @@ fun AppNavigation(
     var currentTab by remember { mutableStateOf(AppTab.HOME) }
     var sheetTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
     var showSheet by remember { mutableStateOf(false) }
+    var skippedOnboardingThisSession by rememberSaveable { mutableStateOf(false) }
+    var forceShowOnboarding by rememberSaveable { mutableStateOf(false) }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -65,6 +69,9 @@ fun AppNavigation(
     val keepAliveRestoreHours by viewModel.keepAliveRestoreHours.collectAsState()
     val treatTopUpAsTransfer by viewModel.treatTopUpAsTransfer.collectAsState()
     val isAllowAllApps by viewModel.isAllowAllApps.collectAsState()
+    val blacklistedPackages by viewModel.blacklistedPackages.collectAsState()
+    val customExclusionKeywords by viewModel.customExclusionKeywords.collectAsState()
+    val transactionRetentionYears by viewModel.transactionRetentionYears.collectAsState()
     val isAutoUpdateFxRates by viewModel.isAutoUpdateFxRates.collectAsState()
     val cachedFxRates by viewModel.cachedFxRates.collectAsState()
     val lastFxUpdateMs by viewModel.lastFxUpdateMs.collectAsState()
@@ -77,8 +84,17 @@ fun AppNavigation(
     val enabledPackages by viewModel.enabledPackages.collectAsState()
     val message by viewModel.message.collectAsState()
 
+    val recentSeenApps = remember(rawNotifications) {
+        rawNotifications
+            .distinctBy { it.packageName }
+            .map { it.packageName to it.appName }
+            .sortedBy { it.second.lowercase() }
+    }
+
     LaunchedEffect(quickAddRequestId) {
         if (quickAddRequestId > 0) {
+            skippedOnboardingThisSession = true
+            forceShowOnboarding = false
             currentTab = AppTab.HOME
             sheetTransaction = null
             showSheet = true
@@ -88,6 +104,8 @@ fun AppNavigation(
 
     LaunchedEffect(openUpdateRequestId) {
         if (openUpdateRequestId > 0) {
+            skippedOnboardingThisSession = true
+            forceShowOnboarding = false
             currentTab = AppTab.HOME
             onOpenUpdateHandled()
         }
@@ -97,6 +115,25 @@ fun AppNavigation(
         val currentMsg = message ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(currentMsg, duration = SnackbarDuration.Short)
         viewModel.clearMessage()
+    }
+
+    val shouldShowOnboarding = forceShowOnboarding ||
+        (!permissionStatus.notificationListenerGranted && !skippedOnboardingThisSession)
+
+    if (shouldShowOnboarding) {
+        OnboardingScreen(
+            permissionStatus = permissionStatus,
+            onRefreshPermissions = viewModel::refreshPermissions,
+            onSkipThisTime = {
+                skippedOnboardingThisSession = true
+                forceShowOnboarding = false
+            },
+            onFinish = {
+                skippedOnboardingThisSession = true
+                forceShowOnboarding = false
+            }
+        )
+        return
     }
 
     Scaffold(
@@ -162,13 +199,15 @@ fun AppNavigation(
                 androidx.compose.foundation.layout.Box(modifier = contentModifier) {
                     DebugLogScreen(
                         rawNotifications = rawNotifications,
+                        blacklistedPackages = blacklistedPackages,
                         onSimulateSample = viewModel::simulateNotification,
                         onConvertToTransaction = { log ->
                             sheetTransaction = viewModel.buildPrefillFromRawLog(log)
                             showSheet = true
                         },
+                        onToggleBlacklist = viewModel::togglePackageBlacklisted,
                         onCopiedNotice = {
-                            viewModel.postMessage("已複製通知文字，方便新增 Regex 規則")
+                            viewModel.postMessage("已複製通知文字，方便新增規則")
                         }
                     )
                 }
@@ -183,6 +222,10 @@ fun AppNavigation(
                         keepAliveRestoreHours = keepAliveRestoreHours,
                         treatTopUpAsTransfer = treatTopUpAsTransfer,
                         isAllowAllApps = isAllowAllApps,
+                        blacklistedPackages = blacklistedPackages,
+                        recentSeenApps = recentSeenApps,
+                        customExclusionKeywords = customExclusionKeywords,
+                        transactionRetentionYears = transactionRetentionYears,
                         isAutoUpdateFxRates = isAutoUpdateFxRates,
                         cachedFxRates = cachedFxRates,
                         lastFxUpdateMs = lastFxUpdateMs,
@@ -199,6 +242,10 @@ fun AppNavigation(
                         onSelectKeepAliveRestoreHours = viewModel::setKeepAliveRestoreHours,
                         onToggleTreatTopUpAsTransfer = viewModel::setTreatTopUpAsTransfer,
                         onToggleAllowAllApps = viewModel::toggleAllowAllApps,
+                        onTogglePackageBlacklisted = viewModel::togglePackageBlacklisted,
+                        onAddCustomExclusionKeywords = viewModel::addCustomExclusionKeywords,
+                        onRemoveCustomExclusionKeyword = viewModel::removeCustomExclusionKeyword,
+                        onSelectTransactionRetentionYears = viewModel::setTransactionRetentionYears,
                         onToggleAutoUpdateFxRates = viewModel::toggleAutoUpdateFxRates,
                         onRefreshFxRatesNow = viewModel::refreshFxRatesNow,
                         onCheckForUpdatesNow = viewModel::checkForUpdatesNow,
@@ -206,6 +253,7 @@ fun AppNavigation(
                         onInstallUpdateClick = viewModel::downloadAndInstallUpdate,
                         onTogglePackage = viewModel::togglePackage,
                         onResetWhitelist = viewModel::resetWhitelist,
+                        onReopenOnboarding = { forceShowOnboarding = true },
                         onExportCsvClick = onExportCsvClick,
                         onClearAllData = viewModel::clearAllData,
                         onRefreshPermissions = viewModel::refreshPermissions

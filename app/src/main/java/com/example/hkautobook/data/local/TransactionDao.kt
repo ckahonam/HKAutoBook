@@ -60,6 +60,9 @@ interface TransactionDao {
     @Delete
     suspend fun deleteTransaction(transaction: TransactionEntity)
 
+    @Query("DELETE FROM transactions WHERE timestamp < :cutoffMs")
+    suspend fun deleteTransactionsOlderThan(cutoffMs: Long): Int
+
     @Query("DELETE FROM transactions")
     suspend fun deleteAllTransactions()
 
@@ -73,8 +76,8 @@ interface TransactionDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertRawNotification(rawNotification: RawNotificationEntity): Long
 
-    @Query("UPDATE raw_notifications SET isParsed = :isParsed WHERE id = :id")
-    suspend fun updateRawNotificationParsedStatus(id: Long, isParsed: Boolean)
+    @Query("UPDATE raw_notifications SET isParsed = :isParsed, statusReason = :statusReason WHERE id = :id")
+    suspend fun updateRawNotificationStatus(id: Long, isParsed: Boolean, statusReason: String)
 
     @Query("DELETE FROM raw_notifications WHERE id = :id")
     suspend fun deleteRawNotificationById(id: Long)
