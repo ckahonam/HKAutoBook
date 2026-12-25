@@ -47,8 +47,14 @@ object GenericAmountParser {
         "退款", "已退款", "退回", "已收到", "收到", "存入", "已存入",
         "已收款", "收款成功", "已收妥", "收妥", "轉入", "入帳", "入賬",
         "已誌入", "誌入", "匯入", "出糧", "支薪", "薪金", "回贈",
+        "向您轉賬", "向您轉帳", "向你轉賬", "向你轉帳",
+        "向您支付", "向你支付", "向您付款", "向你付款", "向您過數", "向你過數",
+        "轉賬給您", "轉帳給您", "轉賬給你", "轉帳給你",
+        "支付給您", "支付給你", "付款給您", "付款給你",
+        "過數給您", "過數給你", "轉給了您", "轉給了你", "轉給您", "轉給你",
         "refund", "refunded", "received", "credited", "credit to", "credited to",
-        "deposit", "deposited", "cashback", "salary", "payroll", "incoming"
+        "deposit", "deposited", "cashback", "salary", "payroll", "incoming",
+        "paid you", "sent you", "transferred to you", "transferred you"
     )
 
     private val REPAYMENT_KEYWORDS = listOf(
@@ -186,7 +192,7 @@ object GenericAmountParser {
             if (lower.contains("交易成功") && (lower.contains("消費") || lower.contains("付款") || lower.contains("支付") || lower.contains("扣帳"))) {
                 return TransactionEntity.TYPE_EXPENSE
             }
-            if (lower.contains("已支付") || lower.contains("付款成功") || lower.contains("扣帳")) {
+            if ((lower.contains("已支付") && !lower.contains("已支付給")) || lower.contains("付款成功") || lower.contains("扣帳")) {
                 return TransactionEntity.TYPE_EXPENSE
             }
             return TransactionEntity.TYPE_INCOME

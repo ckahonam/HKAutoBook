@@ -475,4 +475,29 @@ class HongKongBankRulesTest {
         assertNotNull(octopusAppTopUp)
         assertEquals(TransactionEntity.TYPE_TRANSFER, octopusAppTopUp!!.type)
     }
+
+    @Test
+    fun `payme real incoming transfer with 向您轉賬 parses as INCOME with sender and memo`() {
+        val incoming = parser.parse(
+            packageName = "hk.com.hsbc.paymefromhsbc",
+            title = "PayMe",
+            text = "Yui Kwong Yip向您轉賬港幣260.00元，轉賬訊息為sj。"
+        )
+        assertNotNull(incoming)
+        assertEquals(260.0, incoming!!.amount, 0.001)
+        assertEquals("HKD", incoming.currency)
+        assertEquals(TransactionEntity.TYPE_INCOME, incoming.type)
+        assertEquals("Yui Kwong Yip", incoming.merchant)
+        assertEquals("訊息：sj", incoming.note)
+
+        val outgoingKelvin = parser.parse(
+            packageName = "hk.com.hsbc.paymefromhsbc",
+            title = "PayMe",
+            text = "您已向 Kelvin Ho 支付 HK$88.50"
+        )
+        assertNotNull(outgoingKelvin)
+        assertEquals(88.50, outgoingKelvin!!.amount, 0.001)
+        assertEquals(TransactionEntity.TYPE_EXPENSE, outgoingKelvin.type)
+        assertEquals("Kelvin Ho", outgoingKelvin.merchant)
+    }
 }

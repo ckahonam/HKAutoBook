@@ -287,23 +287,35 @@ object HongKongBankRules {
                 val primary = GenericAmountParser.selectPrimaryAndNote(amounts) ?: return@BankRule null
 
                 val lower = combined.lowercase()
-                val type = when {
-                    lower.contains("paid you") || lower.contains("sent you") ||
-                        lower.contains("收到") || lower.contains("已支付給你") ||
-                        lower.contains("支付給你") || lower.contains("付款給你") ||
-                        lower.contains("轉給了你") || lower.contains("轉給你") ||
-                        lower.contains("轉帳給你") || lower.contains("轉賬給你") ||
-                        lower.contains("過數給你") || lower.contains("退款") ->
-                        TransactionEntity.TYPE_INCOME
-                    else -> TransactionEntity.TYPE_EXPENSE
-                }
-                val merchant = Regex("""(?:你已支付|paid|向)\s*([^\nHK$]{1,30}?)\s*(?:HK\$|HKD|\$|支付|付款)""", RegexOption.IGNORE_CASE)
-                    .find(combined)?.groupValues?.getOrNull(1)?.trim()
-                    ?.takeIf { it.isNotBlank() }
-                    ?: Regex("""([^\n]{1,24}?)\s*(?:已支付給你|支付給你|付款給你|轉帳給你|轉賬給你|paid you|sent you)""", RegexOption.IGNORE_CASE)
-                        .find(combined)?.groupValues?.getOrNull(1)?.trim()
+                val isIncoming = Regex(
+                    """(?:paid you|sent you|transferred(?: to)? you|收到|退款|向[您你](?:轉[帳賬]|支付|付款|過數)|(?:支付|付款|轉[帳賬]|過數|轉)給[您你]|轉給了[您你])""",
+                    RegexOption.IGNORE_CASE
+                ).containsMatchIn(lower)
+                val type = if (isIncoming) TransactionEntity.TYPE_INCOME else TransactionEntity.TYPE_EXPENSE
+
+                val merchant = if (isIncoming) {
+                    Regex(
+                        """([^\n|]{1,32}?)\s*(?:向[您你](?:轉[帳賬]|支付|付款|過數)|(?:已)?(?:支付|付款|轉[帳賬]|過數|轉)給[您你]|轉給了[您你]|paid you|sent you|transferred(?: to)? you)""",
+                        RegexOption.IGNORE_CASE
+                    ).find(text)?.groupValues?.getOrNull(1)?.trim()
+                        ?.takeIf { it.isNotBlank() && !it.equals("PayMe", ignoreCase = true) }
+                        ?: GenericAmountParser.extractMerchant(title, text, appName)
+                } else {
+                    Regex(
+                        """(?:你已支付|您已支付|已向|paid|向)\s*([^\n]{1,30}?)\s*(?:轉[帳賬]|支付|付款|過數|HK\$|HKD|港幣|\$)""",
+                        RegexOption.IGNORE_CASE
+                    ).find(text)?.groupValues?.getOrNull(1)?.trim()
                         ?.takeIf { it.isNotBlank() }
-                    ?: GenericAmountParser.extractMerchant(title, text, appName)
+                        ?: GenericAmountParser.extractMerchant(title, text, appName)
+                }
+
+                val transferMemo = Regex("""轉[帳賬]訊息[為是:：]\s*([^。，,\n]{1,40})""")
+                    .find(text)?.groupValues?.getOrNull(1)?.trim()
+                    ?.takeIf { it.isNotBlank() }
+                val note = listOfNotNull(
+                    primary.third.takeIf { it.isNotBlank() },
+                    transferMemo?.let { "訊息：$it" }
+                ).joinToString(" · ")
 
                 ParsedTransaction(
                     amount = primary.first,
@@ -311,7 +323,7 @@ object HongKongBankRules {
                     type = type,
                     merchant = merchant,
                     category = GenericAmountParser.guessCategory(merchant, combined),
-                    note = primary.third,
+                    note = note,
                     ruleName = "PayMe"
                 )
             }
