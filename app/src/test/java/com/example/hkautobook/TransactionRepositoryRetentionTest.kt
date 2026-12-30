@@ -117,6 +117,37 @@ class TransactionRepositoryRetentionTest {
         assertEquals(1, fakeDao.insertedRawLogs)
     }
 
+    @Test
+    fun `default chat blacklist blocks forwarded WhatsApp booking chat and Email SMS are in default whitelist`() = runTest {
+        val defaults = com.example.hkautobook.data.preferences.DefaultWhitelistApps
+        assertTrue("com.whatsapp" in defaults.DEFAULT_BLACKLISTED_PACKAGES)
+        assertTrue("com.whatsapp.w4b" in defaults.DEFAULT_BLACKLISTED_PACKAGES)
+        assertTrue("org.thoughtcrime.securesms" in defaults.DEFAULT_BLACKLISTED_PACKAGES)
+        assertTrue("org.telegram.messenger" in defaults.DEFAULT_BLACKLISTED_PACKAGES)
+        assertEquals("WhatsApp", defaults.displayNameFor("com.whatsapp"))
+
+        assertTrue("com.google.android.gm" in defaults.DEFAULT_ENABLED_PACKAGES)
+        assertTrue("com.microsoft.office.outlook" in defaults.DEFAULT_ENABLED_PACKAGES)
+        assertTrue("com.google.android.apps.messaging" in defaults.DEFAULT_ENABLED_PACKAGES)
+        assertTrue("com.samsung.android.messaging" in defaults.DEFAULT_ENABLED_PACKAGES)
+
+        val fakeDao = FakeTransactionDao()
+        val repo = TransactionRepository(fakeDao)
+        val result = BookkeepingNotificationService.processNotification(
+            repository = repo,
+            packageName = "com.whatsapp",
+            appName = "WhatsApp",
+            title = "費事煩 (2個訊息)：哥哥",
+            text = "NITW 03-01-27 13:00-21:00（12位）\n按金：\$1200\n收費：\$340 x 12 =HK\$4 080\n先支付按金：\$1200\n轉數快ID：130657091",
+            blacklistedPackages = defaults.DEFAULT_BLACKLISTED_PACKAGES,
+            isWhitelistedBankApp = false,
+            logOnlyTransactionLike = true
+        )
+        assertTrue(result is NotificationProcessResult.IgnoredBlacklisted)
+        assertEquals(0, fakeDao.insertedTransactions.size)
+        assertEquals(RawNotificationEntity.REASON_BLACKLISTED, fakeDao.lastUpdatedReason)
+    }
+
     private class FakeTransactionDao : TransactionDao {
         var lastRawPruneCutoffMs: Long? = null
         var lastTxPruneCutoffMs: Long? = null

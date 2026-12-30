@@ -93,8 +93,8 @@ class BookkeepingNotificationService : NotificationListenerService() {
                 // 略過非白名單 App 的常駐通知（如音樂播放、導航、計時器、下載進度）
                 if (!isWhitelisted && isOngoing) return@launch
             } else {
-                // 黑名單 App 若仍在白名單清單內，一樣寫入日誌並標記已黑名單忽略
-                if (!isWhitelisted && pkg !in blacklistedPackages) return@launch
+                // 白名單模式：只讀取已啟用之白名單 App，避免預設黑名單通訊 App 寫入日誌
+                if (!isWhitelisted) return@launch
             }
 
             val resolvedAppName = resolveAppLabel(pkg)

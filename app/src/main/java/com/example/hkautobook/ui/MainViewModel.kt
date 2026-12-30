@@ -239,6 +239,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     init {
         refreshPermissions()
         viewModelScope.launch(Dispatchers.IO) {
+            userPreferences.applyV114DefaultsIfNeeded()
             AppUpdateChecker.cleanupDownloadedApks(app)
             val notifyEnabled = userPreferences.isNotifyAppUpdatesNow()
             AppUpdateChecker.scheduleBackgroundUpdateCheck(app, notifyEnabled)

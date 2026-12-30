@@ -22,7 +22,8 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(
 enum class WhitelistGroup(val title: String) {
     PAYMENT("感應與掃碼支付"),
     WALLET("電子錢包 / 轉帳"),
-    BANK("銀行 / 信用卡")
+    BANK("銀行 / 信用卡"),
+    MESSAGE("Email / SMS 通知（捕捉銀行電郵與短訊）")
 }
 
 data class WhitelistApp(
@@ -32,9 +33,18 @@ data class WhitelistApp(
 )
 
 /**
- * 預設香港銀行、電子錢包、感應與掃碼支付白名單（均已核對 Google Play 套件名稱）。
+ * 預設香港銀行、電子錢包、感應與掃碼支付、Email/SMS 白名單（均已核對 Google Play 套件名稱）。
  */
 object DefaultWhitelistApps {
+    val EMAIL_SMS_APPS: List<WhitelistApp> = listOf(
+        WhitelistApp("com.google.android.gm", "Gmail", WhitelistGroup.MESSAGE),
+        WhitelistApp("com.microsoft.office.outlook", "Outlook", WhitelistGroup.MESSAGE),
+        WhitelistApp("com.google.android.apps.messaging", "Google Messages (SMS)", WhitelistGroup.MESSAGE),
+        WhitelistApp("com.samsung.android.messaging", "Samsung Messages (SMS)", WhitelistGroup.MESSAGE)
+    )
+
+    val DEFAULT_EMAIL_SMS_PACKAGES: Set<String> = EMAIL_SMS_APPS.map { it.packageName }.toSet()
+
     val ALL: List<WhitelistApp> = listOf(
         // 感應與掃碼支付（優先顯示）
         WhitelistApp("com.samsung.android.spay", "Samsung Wallet", WhitelistGroup.PAYMENT),
@@ -61,7 +71,23 @@ object DefaultWhitelistApps {
         WhitelistApp("com.mox.app", "Mox Bank", WhitelistGroup.BANK),
         WhitelistApp("com.primecredit.projectPCL", "安信 OmyCard", WhitelistGroup.BANK),
         WhitelistApp("com.compass.rewards", "DBS Card+ HK", WhitelistGroup.BANK)
+    ) + EMAIL_SMS_APPS
+
+    /**
+     * 預設屏蔽的常見通訊／社交 App（避免朋友聊天、預約／夾錢訊息誤判為消費）。
+     * 用戶仍可隨時喺「設定 → App 黑名單」移出。
+     */
+    val DEFAULT_CHAT_BLACKLIST_LABELS: Map<String, String> = mapOf(
+        "com.whatsapp" to "WhatsApp",
+        "com.whatsapp.w4b" to "WhatsApp Business",
+        "org.thoughtcrime.securesms" to "Signal",
+        "org.telegram.messenger" to "Telegram",
+        "com.instagram.android" to "Instagram",
+        "com.facebook.orca" to "Messenger",
+        "jp.naver.line.android" to "LINE"
     )
+
+    val DEFAULT_BLACKLISTED_PACKAGES: Set<String> = DEFAULT_CHAT_BLACKLIST_LABELS.keys
 
     /**
      * 舊版錯誤套件名自動遷移對應表，確保升級後舊用戶無需手動「重設預設」。
@@ -82,9 +108,8 @@ object DefaultWhitelistApps {
 
     val DEFAULT_ENABLED_PACKAGES: Set<String> = ALL.map { it.packageName }.toSet()
 
-    private val PACKAGE_NAME_MAP: Map<String, String> = ALL.associate {
-        it.packageName to it.displayName
-    }
+    private val PACKAGE_NAME_MAP: Map<String, String> =
+        DEFAULT_CHAT_BLACKLIST_LABELS + ALL.associate { it.packageName to it.displayName }
 
     fun migratePackages(saved: Set<String>): Set<String> {
         return saved.map { pkg -> LEGACY_PACKAGE_MIGRATIONS[pkg] ?: pkg }.toSet()
@@ -118,6 +143,7 @@ class UserPreferences(private val context: Context) {
         val CUSTOM_EXCLUSION_KEYWORDS = stringSetPreferencesKey("custom_exclusion_keywords")
         val TRANSACTION_RETENTION_YEARS = intPreferencesKey("transaction_retention_years")
         val LOG_ONLY_TRANSACTION_LIKE = booleanPreferencesKey("log_only_transaction_like")
+        val APPLIED_V114_DEFAULTS = booleanPreferencesKey("applied_v114_defaults")
     }
 
     val isListeningEnabled: Flow<Boolean> = context.dataStore.data
@@ -136,7 +162,7 @@ class UserPreferences(private val context: Context) {
         .map { prefs -> prefs[Keys.TREAT_TOPUP_AS_TRANSFER] ?: true }
 
     val blacklistedPackages: Flow<Set<String>> = context.dataStore.data
-        .map { prefs -> prefs[Keys.BLACKLISTED_PACKAGES] ?: emptySet() }
+        .map { prefs -> prefs[Keys.BLACKLISTED_PACKAGES] ?: DefaultWhitelistApps.DEFAULT_BLACKLISTED_PACKAGES }
 
     val customExclusionKeywords: Flow<List<String>> = context.dataStore.data
         .map { prefs ->
@@ -298,9 +324,29 @@ class UserPreferences(private val context: Context) {
         val clean = packageName.trim()
         if (clean.isBlank()) return
         context.dataStore.edit { prefs ->
-            val current = (prefs[Keys.BLACKLISTED_PACKAGES] ?: emptySet()).toMutableSet()
+            val current = (prefs[Keys.BLACKLISTED_PACKAGES] ?: DefaultWhitelistApps.DEFAULT_BLACKLISTED_PACKAGES).toMutableSet()
             if (blacklisted) current.add(clean) else current.remove(clean)
             prefs[Keys.BLACKLISTED_PACKAGES] = current
+        }
+    }
+
+    /**
+     * 升級至 v1.1.4 時一次性將「Email / SMS」補入白名單及常見通訊 App 補入黑名單，
+     * 保留用戶原有設定；之後若用戶手動移除或關閉，唔會重複覆寫。
+     */
+    suspend fun applyV114DefaultsIfNeeded() {
+        context.dataStore.edit { prefs ->
+            if (prefs[Keys.APPLIED_V114_DEFAULTS] == true) return@edit
+            val currentWhitelist = (prefs[Keys.ENABLED_PACKAGES]?.let { DefaultWhitelistApps.migratePackages(it) }
+                ?: DefaultWhitelistApps.DEFAULT_ENABLED_PACKAGES).toMutableSet()
+            currentWhitelist.addAll(DefaultWhitelistApps.DEFAULT_EMAIL_SMS_PACKAGES)
+            prefs[Keys.ENABLED_PACKAGES] = currentWhitelist
+
+            val currentBlacklist = (prefs[Keys.BLACKLISTED_PACKAGES] ?: emptySet()).toMutableSet()
+            currentBlacklist.addAll(DefaultWhitelistApps.DEFAULT_BLACKLISTED_PACKAGES)
+            prefs[Keys.BLACKLISTED_PACKAGES] = currentBlacklist
+
+            prefs[Keys.APPLIED_V114_DEFAULTS] = true
         }
     }
 

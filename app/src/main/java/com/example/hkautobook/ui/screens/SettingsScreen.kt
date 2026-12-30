@@ -448,7 +448,7 @@ fun SettingsScreen(
         item {
             SectionCard(title = "App 黑名單與自訂過濾", icon = Icons.Rounded.Block) {
                 Text(
-                    text = "黑名單 App 嘅通知仍會保留於「日誌」（標記為「已黑名單忽略」），但唔會自動記帳。開住「所有 App」時特別實用。",
+                    text = "已預設將 WhatsApp、Signal、Telegram、Instagram、Messenger、LINE 加入黑名單（可隨時點按下方標籤移出）。開住「所有 App」時，黑名單仍會記於「日誌」但唔會自動記帳。",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -462,7 +462,7 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = manualBlacklistPkg,
                         onValueChange = { manualBlacklistPkg = it },
-                        placeholder = { Text("輸入套件名，如 com.whatsapp") },
+                        placeholder = { Text("輸入套件名，如 com.sankuai.sailor") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
