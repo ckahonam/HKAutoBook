@@ -18,9 +18,11 @@ private val LightColors = lightColorScheme(
     onBackground = Color(0xFF0F172A),
     surface = SurfaceLight,
     onSurface = Color(0xFF0F172A),
+    onSurfaceVariant = Color(0xFF64748B),
     surfaceContainerLow = SurfaceCardLight,
-    surfaceContainer = Color(0xFFF1F5F9),
-    surfaceContainerHigh = Color(0xFFE2E8F0),
+    surfaceContainer = SurfaceMutedLight,
+    surfaceContainerHigh = SurfaceHighLight,
+    outlineVariant = HairlineLight,
     error = ExpenseRed,
     errorContainer = ExpenseContainerLight
 )
@@ -36,9 +38,11 @@ private val DarkColors = darkColorScheme(
     onBackground = Color(0xFFF1F5F9),
     surface = SurfaceDark,
     onSurface = Color(0xFFF1F5F9),
+    onSurfaceVariant = Color(0xFF94A3B8),
     surfaceContainerLow = SurfaceCardDark,
-    surfaceContainer = Color(0xFF273449),
-    surfaceContainerHigh = Color(0xFF334155),
+    surfaceContainer = SurfaceMutedDark,
+    surfaceContainerHigh = SurfaceHighDark,
+    outlineVariant = HairlineDark,
     error = ExpenseRedDark,
     errorContainer = ExpenseContainerDark
 )

@@ -1,5 +1,6 @@
 package com.example.hkautobook.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -13,10 +14,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DirectionsBus
@@ -44,6 +43,34 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.hkautobook.data.local.TransactionEntity
+import com.example.hkautobook.ui.theme.CatDailyBgDark
+import com.example.hkautobook.ui.theme.CatDailyBgLight
+import com.example.hkautobook.ui.theme.CatDailyFgDark
+import com.example.hkautobook.ui.theme.CatDailyFgLight
+import com.example.hkautobook.ui.theme.CatDiningBgDark
+import com.example.hkautobook.ui.theme.CatDiningBgLight
+import com.example.hkautobook.ui.theme.CatDiningFgDark
+import com.example.hkautobook.ui.theme.CatDiningFgLight
+import com.example.hkautobook.ui.theme.CatEntertainmentBgDark
+import com.example.hkautobook.ui.theme.CatEntertainmentBgLight
+import com.example.hkautobook.ui.theme.CatEntertainmentFgDark
+import com.example.hkautobook.ui.theme.CatEntertainmentFgLight
+import com.example.hkautobook.ui.theme.CatOtherBgDark
+import com.example.hkautobook.ui.theme.CatOtherBgLight
+import com.example.hkautobook.ui.theme.CatOtherFgDark
+import com.example.hkautobook.ui.theme.CatOtherFgLight
+import com.example.hkautobook.ui.theme.CatShoppingBgDark
+import com.example.hkautobook.ui.theme.CatShoppingBgLight
+import com.example.hkautobook.ui.theme.CatShoppingFgDark
+import com.example.hkautobook.ui.theme.CatShoppingFgLight
+import com.example.hkautobook.ui.theme.CatTransferBgDark
+import com.example.hkautobook.ui.theme.CatTransferBgLight
+import com.example.hkautobook.ui.theme.CatTransferFgDark
+import com.example.hkautobook.ui.theme.CatTransferFgLight
+import com.example.hkautobook.ui.theme.CatTransportBgDark
+import com.example.hkautobook.ui.theme.CatTransportBgLight
+import com.example.hkautobook.ui.theme.CatTransportFgDark
+import com.example.hkautobook.ui.theme.CatTransportFgLight
 import com.example.hkautobook.ui.theme.ExpenseRed
 import com.example.hkautobook.ui.theme.ExpenseRedDark
 import com.example.hkautobook.ui.theme.IncomeGreen
@@ -63,6 +90,23 @@ fun categoryIcon(category: String): ImageVector = when (category) {
     TransactionEntity.CATEGORY_ENTERTAINMENT -> Icons.Rounded.Movie
     TransactionEntity.CATEGORY_TRANSFER -> Icons.Rounded.SwapHoriz
     else -> Icons.Rounded.Category
+}
+
+fun categoryColors(category: String, isDark: Boolean): Pair<Color, Color> = when (category) {
+    TransactionEntity.CATEGORY_DINING ->
+        if (isDark) CatDiningBgDark to CatDiningFgDark else CatDiningBgLight to CatDiningFgLight
+    TransactionEntity.CATEGORY_TRANSPORT ->
+        if (isDark) CatTransportBgDark to CatTransportFgDark else CatTransportBgLight to CatTransportFgLight
+    TransactionEntity.CATEGORY_SHOPPING ->
+        if (isDark) CatShoppingBgDark to CatShoppingFgDark else CatShoppingBgLight to CatShoppingFgLight
+    TransactionEntity.CATEGORY_DAILY ->
+        if (isDark) CatDailyBgDark to CatDailyFgDark else CatDailyBgLight to CatDailyFgLight
+    TransactionEntity.CATEGORY_ENTERTAINMENT ->
+        if (isDark) CatEntertainmentBgDark to CatEntertainmentFgDark else CatEntertainmentBgLight to CatEntertainmentFgLight
+    TransactionEntity.CATEGORY_TRANSFER ->
+        if (isDark) CatTransferBgDark to CatTransferFgDark else CatTransferBgLight to CatTransferFgLight
+    else ->
+        if (isDark) CatOtherBgDark to CatOtherFgDark else CatOtherBgLight to CatOtherFgLight
 }
 
 fun formatCurrencyAmount(amount: Double, currency: String): String {
@@ -88,7 +132,7 @@ fun formatCurrencyAmount(amount: Double, currency: String): String {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TransactionCard(
+fun TransactionRow(
     transaction: TransactionEntity,
     onClick: () -> Unit,
     onDelete: () -> Unit,
@@ -116,7 +160,6 @@ fun TransactionCard(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(14.dp))
                     .background(MaterialTheme.colorScheme.errorContainer)
                     .padding(horizontal = 20.dp),
                 contentAlignment = Alignment.CenterEnd
@@ -129,6 +172,7 @@ fun TransactionCard(
             }
         }
     ) {
+        val (badgeBg, badgeFg) = categoryColors(transaction.category, isDark)
         val amountColor: Color = when (transaction.type) {
             TransactionEntity.TYPE_EXPENSE -> if (isDark) ExpenseRedDark else ExpenseRed
             TransactionEntity.TYPE_INCOME -> if (isDark) IncomeGreenDark else IncomeGreen
@@ -143,102 +187,111 @@ fun TransactionCard(
             .atZone(ZoneId.systemDefault())
             .format(timeFormatter)
 
-        Surface(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onClick),
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            tonalElevation = 1.dp
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(badgeBg),
+                contentAlignment = Alignment.Center
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center
+                Icon(
+                    imageVector = categoryIcon(transaction.category),
+                    contentDescription = transaction.category,
+                    tint = badgeFg,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(
-                        imageVector = categoryIcon(transaction.category),
-                        contentDescription = transaction.category,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(20.dp)
+                    Text(
+                        text = transaction.merchant,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
-                }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = transaction.merchant,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        if (transaction.isAutoCaptured) {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.AutoAwesome,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(10.dp),
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
-                                    Spacer(modifier = Modifier.width(2.dp))
-                                    Text(
-                                        text = "自動",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
-                                }
-                            }
+                    if (transaction.isAutoCaptured) {
+                        Surface(
+                            shape = RoundedCornerShape(99.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer
+                        ) {
+                            Text(
+                                text = "自動",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                            )
                         }
                     }
+                }
 
+                Text(
+                    text = "${transaction.category} · ${transaction.sourceApp} · $timeText",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                if (transaction.note.isNotBlank()) {
                     Text(
-                        text = "${transaction.category} · ${transaction.sourceApp} · $timeText",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = transaction.note,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-
-                    if (transaction.note.isNotBlank()) {
-                        Text(
-                            text = transaction.note,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
                 }
-
-                Spacer(modifier = Modifier.width(10.dp))
-
-                Text(
-                    text = "$sign${formatCurrencyAmount(transaction.amount, transaction.currency)}",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = amountColor
-                )
             }
+
+            Spacer(modifier = Modifier.width(10.dp))
+
+            Text(
+                text = "$sign${formatCurrencyAmount(transaction.amount, transaction.currency)}",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontFeatureSettings = "tnum"
+                ),
+                color = amountColor
+            )
         }
+    }
+}
+
+@Composable
+fun TransactionCard(
+    transaction: TransactionEntity,
+    onClick: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        TransactionRow(
+            transaction = transaction,
+            onClick = onClick,
+            onDelete = onDelete
+        )
     }
 }

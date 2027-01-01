@@ -1,5 +1,9 @@
 package com.example.hkautobook.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -7,13 +11,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
@@ -22,30 +28,39 @@ import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.hkautobook.data.local.TransactionEntity
 import com.example.hkautobook.ui.MonthlySummary
 import com.example.hkautobook.ui.components.PermissionBanner
-import com.example.hkautobook.ui.components.TransactionCard
+import com.example.hkautobook.ui.components.TransactionRow
 import com.example.hkautobook.ui.components.formatCurrencyAmount
-import com.example.hkautobook.ui.theme.ExpenseRed
-import com.example.hkautobook.ui.theme.ExpenseRedDark
-import com.example.hkautobook.ui.theme.IncomeGreen
-import com.example.hkautobook.ui.theme.IncomeGreenDark
+import com.example.hkautobook.ui.theme.HeroGradientEndDark
+import com.example.hkautobook.ui.theme.HeroGradientEndLight
+import com.example.hkautobook.ui.theme.HeroGradientStartDark
+import com.example.hkautobook.ui.theme.HeroGradientStartLight
 import com.example.hkautobook.util.UpdateInfo
 import java.time.Instant
 import java.time.LocalDate
@@ -53,8 +68,16 @@ import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.abs
 
 private val dayHeaderFormatter = DateTimeFormatter.ofPattern("M月d日 (E)", Locale.TRADITIONAL_CHINESE)
+
+private enum class HomeTypeFilter(val label: String, val rawType: String?) {
+    ALL("全部", null),
+    EXPENSE("支出", TransactionEntity.TYPE_EXPENSE),
+    INCOME("收入", TransactionEntity.TYPE_INCOME),
+    TRANSFER("轉帳", TransactionEntity.TYPE_TRANSFER)
+}
 
 @Composable
 fun HomeScreen(
@@ -74,48 +97,97 @@ fun HomeScreen(
     onEditTransaction: (TransactionEntity) -> Unit,
     onDeleteTransaction: (TransactionEntity) -> Unit
 ) {
-    val grouped = remember(transactions) {
+    var selectedTypeFilter by remember { mutableStateOf(HomeTypeFilter.ALL) }
+
+    val displayedTransactions = remember(transactions, selectedTypeFilter) {
+        val target = selectedTypeFilter.rawType
+        if (target == null) transactions else transactions.filter { it.type == target }
+    }
+
+    val grouped = remember(displayedTransactions) {
         val zone = ZoneId.systemDefault()
-        transactions.groupBy { tx ->
+        displayedTransactions.groupBy { tx ->
             Instant.ofEpochMilli(tx.timestamp).atZone(zone).toLocalDate()
         }
     }
 
     Scaffold(
         floatingActionButton = {
-            FloatingActionButton(
+            ExtendedFloatingActionButton(
                 onClick = onAddClick,
+                icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                text = { Text("手動記帳", fontWeight = FontWeight.SemiBold) },
                 containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
-            ) {
-                Icon(Icons.Rounded.Add, contentDescription = "手動記帳")
-            }
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                shape = RoundedCornerShape(16.dp)
+            )
         }
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 92.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    // Header with compact month switcher pill
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "自動記帳Assistant",
                                 style = MaterialTheme.typography.headlineMedium
                             )
                             Text(
-                                text = "本地優先 · 記帳資料全存本機",
+                                text = "記帳資料 100% 留存本機",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp)
+                            ) {
+                                IconButton(
+                                    onClick = onPreviousMonth,
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.ChevronLeft,
+                                        contentDescription = "上一個月",
+                                        modifier = Modifier.size(18.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Text(
+                                    text = "${selectedMonth.monthValue}月",
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontFeatureSettings = "tnum"
+                                    )
+                                )
+                                IconButton(
+                                    onClick = onNextMonth,
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.ChevronRight,
+                                        contentDescription = "下一個月",
+                                        modifier = Modifier.size(18.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -128,8 +200,9 @@ fun HomeScreen(
                         Surface(
                             onClick = { onInstallUpdateClick(availableUpdate) },
                             enabled = !isDownloading,
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
                         ) {
                             Column(
                                 modifier = Modifier
@@ -162,7 +235,7 @@ fun HomeScreen(
                                         Text(
                                             text = "下載並更新 ›",
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                                            color = MaterialTheme.colorScheme.primary
                                         )
                                     }
                                 }
@@ -176,18 +249,29 @@ fun HomeScreen(
                         }
                     }
 
-                    MonthlySummaryCard(
+                    HeroMonthlySummaryCard(
                         selectedMonth = selectedMonth,
-                        summary = summary,
-                        onPreviousMonth = onPreviousMonth,
-                        onNextMonth = onNextMonth
+                        summary = summary
                     )
 
+                    // Search bar
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = onSearchQueryChange,
-                        placeholder = { Text("搜尋商戶、分類、來源或備註") },
-                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                        placeholder = {
+                            Text(
+                                text = "搜尋商戶、分類、來源或備註",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Rounded.Search,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
                         trailingIcon = {
                             if (searchQuery.isNotEmpty()) {
                                 IconButton(onClick = { onSearchQueryChange("") }) {
@@ -196,13 +280,57 @@ fun HomeScreen(
                             }
                         },
                         singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                            focusedBorderColor = MaterialTheme.colorScheme.primary
+                        ),
                         modifier = Modifier.fillMaxWidth()
                     )
+
+                    // Quick type filter pills
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        HomeTypeFilter.entries.forEach { filter ->
+                            val selected = selectedTypeFilter == filter
+                            Surface(
+                                shape = RoundedCornerShape(99.dp),
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerLow
+                                },
+                                border = if (selected) null else BorderStroke(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.outlineVariant
+                                ),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(99.dp))
+                                    .clickable { selectedTypeFilter = filter }
+                            ) {
+                                Text(
+                                    text = filter.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
-            if (transactions.isEmpty()) {
+            if (displayedTransactions.isEmpty()) {
                 item {
                     Box(
                         modifier = Modifier
@@ -218,15 +346,19 @@ fun HomeScreen(
                                 imageVector = Icons.AutoMirrored.Rounded.ReceiptLong,
                                 contentDescription = null,
                                 modifier = Modifier.size(48.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
                             )
                             Text(
-                                text = if (searchQuery.isBlank()) "本月暫無記帳紀錄" else "找不到符合條件的紀錄",
+                                text = when {
+                                    searchQuery.isNotBlank() || selectedTypeFilter != HomeTypeFilter.ALL ->
+                                        "找不到符合篩選條件的紀錄"
+                                    else -> "本月暫無記帳紀錄"
+                                },
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                text = "按右下角「+」快速手動記帳，或到「日誌」試玩模擬通知",
+                                text = "按右下角「手動記帳」補記，或到「日誌」試玩模擬通知",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
                             )
@@ -237,7 +369,7 @@ fun HomeScreen(
                 val today = LocalDate.now()
                 val yesterday = today.minusDays(1)
                 grouped.forEach { (date, dayList) ->
-                    item(key = "header_$date") {
+                    item(key = "day_group_$date") {
                         val dateLabel = when (date) {
                             today -> "今天 · ${date.format(dayHeaderFormatter)}"
                             yesterday -> "昨天 · ${date.format(dayHeaderFormatter)}"
@@ -246,37 +378,55 @@ fun HomeScreen(
                         val dayHkdExpense = dayList
                             .filter { it.currency.equals("HKD", true) && it.type == TransactionEntity.TYPE_EXPENSE }
                             .sumOf { it.amount }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 6.dp, bottom = 2.dp, start = 4.dp, end = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = dateLabel,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            if (dayHkdExpense > 0.0) {
+
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Text(
-                                    text = "支出 ${formatCurrencyAmount(dayHkdExpense, "HKD")}",
+                                    text = dateLabel,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                if (dayHkdExpense > 0.0) {
+                                    Text(
+                                        text = "支出 ${formatCurrencyAmount(dayHkdExpense, "HKD")}",
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontFeatureSettings = "tnum"
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            ) {
+                                Column {
+                                    dayList.forEachIndexed { index, tx ->
+                                        TransactionRow(
+                                            transaction = tx,
+                                            onClick = { onEditTransaction(tx) },
+                                            onDelete = { onDeleteTransaction(tx) }
+                                        )
+                                        if (index < dayList.lastIndex) {
+                                            HorizontalDivider(
+                                                thickness = 0.5.dp,
+                                                color = MaterialTheme.colorScheme.outlineVariant,
+                                                modifier = Modifier.padding(start = 66.dp, end = 14.dp)
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
-                    }
-
-                    items(
-                        items = dayList,
-                        key = { tx -> "tx_${tx.id}" }
-                    ) { tx ->
-                        TransactionCard(
-                            transaction = tx,
-                            onClick = { onEditTransaction(tx) },
-                            onDelete = { onDeleteTransaction(tx) }
-                        )
                     }
                 }
             }
@@ -285,75 +435,132 @@ fun HomeScreen(
 }
 
 @Composable
-private fun MonthlySummaryCard(
+private fun HeroMonthlySummaryCard(
     selectedMonth: YearMonth,
-    summary: MonthlySummary,
-    onPreviousMonth: () -> Unit,
-    onNextMonth: () -> Unit
+    summary: MonthlySummary
 ) {
     val isDark = isSystemInDarkTheme()
-    val expenseColor = if (isDark) ExpenseRedDark else ExpenseRed
-    val incomeColor = if (isDark) IncomeGreenDark else IncomeGreen
+    val gradientColors = if (isDark) {
+        listOf(HeroGradientStartDark, HeroGradientEndDark)
+    } else {
+        listOf(HeroGradientStartLight, HeroGradientEndLight)
+    }
+    val heroText = Color(0xFFFFFFFF)
+    val heroMuted = Color(0xCCFFFFFF)
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 2.dp
+    val net = summary.hkdNet
+    val netText = when {
+        net > 0.0 -> "+${formatCurrencyAmount(net, "HKD")}"
+        net < 0.0 -> "-${formatCurrencyAmount(abs(net), "HKD")}"
+        else -> formatCurrencyAmount(0.0, "HKD")
+    }
+    val totalFlow = summary.convertedHkdExpense + summary.convertedHkdIncome
+    val expenseRatio = if (totalFlow > 0.0) {
+        (summary.convertedHkdExpense / totalFlow).toFloat().coerceIn(0f, 1f)
+    } else {
+        0.5f
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(Brush.linearGradient(colors = gradientColors))
+            .padding(18.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Top
             ) {
-                IconButton(onClick = onPreviousMonth) {
-                    Icon(Icons.Rounded.ChevronLeft, contentDescription = "上一個月")
+                Column {
+                    Text(
+                        text = if (summary.hasForeignCurrency) "本月淨收支 (≈HKD)" else "本月淨收支 (HKD)",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = heroMuted
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = netText,
+                        style = MaterialTheme.typography.headlineMedium.copy(
+                            fontSize = 28.sp,
+                            letterSpacing = (-0.5).sp,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = heroText
+                    )
                 }
-                Text(
-                    text = "${selectedMonth.year}年 ${selectedMonth.monthValue}月",
-                    style = MaterialTheme.typography.titleLarge
-                )
-                IconButton(onClick = onNextMonth) {
-                    Icon(Icons.Rounded.ChevronRight, contentDescription = "下一個月")
+                Surface(
+                    shape = RoundedCornerShape(99.dp),
+                    color = Color.White.copy(alpha = 0.16f)
+                ) {
+                    Text(
+                        text = "${selectedMonth.year}年${selectedMonth.monthValue}月",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = heroText,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            // Expense / Income ratio bar
+            if (totalFlow > 0.0) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(99.dp))
+                        .background(Color.White.copy(alpha = 0.18f))
+                ) {
+                    if (expenseRatio > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .weight(expenseRatio.coerceAtLeast(0.02f))
+                                .fillMaxHeight()
+                                .background(Color(0xFFFCA5A5))
+                        )
+                    }
+                    val incomeRatio = 1f - expenseRatio
+                    if (incomeRatio > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .weight(incomeRatio.coerceAtLeast(0.02f))
+                                .fillMaxHeight()
+                                .background(Color(0xFF6EE7B7))
+                        )
+                    }
                 }
             }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (summary.hasForeignCurrency) "本月總支出 (≈HKD)" else "本月支出 (HKD)",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = formatCurrencyAmount(summary.convertedHkdExpense, "HKD"),
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = expenseColor
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (summary.hasForeignCurrency) "本月總收入 (≈HKD)" else "本月收入 / 退款",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = formatCurrencyAmount(summary.convertedHkdIncome, "HKD"),
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = incomeColor
-                    )
-                }
+                HeroStatColumn(
+                    label = "支出",
+                    value = formatCurrencyAmount(summary.convertedHkdExpense, "HKD"),
+                    mutedColor = heroMuted,
+                    valueColor = heroText,
+                    modifier = Modifier.weight(1f)
+                )
+                HeroStatColumn(
+                    label = "收入",
+                    value = formatCurrencyAmount(summary.convertedHkdIncome, "HKD"),
+                    mutedColor = heroMuted,
+                    valueColor = heroText,
+                    modifier = Modifier.weight(1f)
+                )
+                HeroStatColumn(
+                    label = "已排除轉帳",
+                    value = formatCurrencyAmount(summary.transferHkdTotal, "HKD"),
+                    mutedColor = heroMuted,
+                    valueColor = heroText,
+                    alignment = Alignment.End,
+                    modifier = Modifier.weight(1f)
+                )
             }
 
             if (summary.hasForeignCurrency) {
@@ -368,32 +575,40 @@ private fun MonthlySummaryCard(
                         add("收入 ${formatCurrencyAmount(amt, cur)}")
                     }
                 }
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer
-                ) {
-                    Text(
-                        text = "已按參考匯率折算｜${foreignParts.joinToString(" · ")}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
-                }
-            }
-
-            if (summary.transferHkdTotal > 0.0) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer
-                ) {
-                    Text(
-                        text = "已排除轉帳 / 增值：≈${formatCurrencyAmount(summary.transferHkdTotal, "HKD")}（不計入收支）",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
-                }
+                Text(
+                    text = "已按參考匯率折算｜${foreignParts.joinToString(" · ")}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = heroMuted
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun HeroStatColumn(
+    label: String,
+    value: String,
+    mutedColor: Color,
+    valueColor: Color,
+    alignment: Alignment.Horizontal = Alignment.Start,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier, horizontalAlignment = alignment) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = mutedColor
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = FontWeight.SemiBold,
+                fontFeatureSettings = "tnum"
+            ),
+            color = valueColor,
+            maxLines = 1
+        )
     }
 }
