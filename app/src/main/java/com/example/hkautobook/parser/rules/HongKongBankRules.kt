@@ -85,7 +85,7 @@ object HongKongBankRules {
         "消費", "消费", "付款", "扣帳", "扣賬", "已支付", "支付", "轉出", "轉入",
         "轉帳", "轉賬", "自動轉帳", "自動轉賬", "轉數快", "增值", "交易", "授權", "簽賬", "簽帳",
         "退款", "退回", "存入", "收到", "收款", "已收妥", "收妥", "過數", "入帳", "入賬",
-        "誌入", "誌帳", "誌賬", "匯入", "出糧", "支薪", "薪金", "繳費",
+        "誌入", "誌帳", "誌賬", "匯入", "出糧", "支薪", "薪金", "繳費", "繳款", "繳交",
         "paid", "payment", "purchase", "spent", "charged", "refund", "received",
         "transfer", "debited", "credited", "credit", "top-up", "top up", "transaction",
         "deposit", "salary", "payroll", "autopay", "fps", "aavs", "topup", "還款", "repayment"

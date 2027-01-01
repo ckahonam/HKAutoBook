@@ -500,4 +500,46 @@ class HongKongBankRulesTest {
         assertEquals(TransactionEntity.TYPE_EXPENSE, outgoingKelvin.type)
         assertEquals("Kelvin Ho", outgoingKelvin.merchant)
     }
+
+    @Test
+    fun `hang seng credit card repayment received is TRANSFER while refunds and cashback stay INCOME`() {
+        val hangSeng = parser.parse(
+            packageName = "com.hangseng.rbmobile",
+            title = "你的信用卡 已收到一筆繳款",
+            text = "你的恒生信用卡(結尾號碼為6172) 已於01/01/2027收到 HKD7,315.61繳交款項。查看繳款詳情。",
+            treatTopUpAsTransfer = true
+        )
+        assertNotNull(hangSeng)
+        assertEquals(7315.61, hangSeng!!.amount, 0.001)
+        assertEquals("HKD", hangSeng.currency)
+        assertEquals(TransactionEntity.TYPE_TRANSFER, hangSeng.type)
+        assertEquals(TransactionEntity.CATEGORY_TRANSFER, hangSeng.category)
+
+        val enRepayment = parser.parse(
+            packageName = "com.citibank.mobile.hk",
+            title = "Card Payment Received",
+            text = "Payment received of HKD 4,500.00 for your credit card ending 1234.",
+            treatTopUpAsTransfer = true
+        )
+        assertNotNull(enRepayment)
+        assertEquals(TransactionEntity.TYPE_TRANSFER, enRepayment!!.type)
+
+        val cardRefund = parser.parse(
+            packageName = "com.hangseng.rbmobile",
+            title = "信用卡退款通知",
+            text = "你的恒生信用卡已收到退款 HKD 200.00",
+            treatTopUpAsTransfer = true
+        )
+        assertNotNull(cardRefund)
+        assertEquals(TransactionEntity.TYPE_INCOME, cardRefund!!.type)
+
+        val topUpCashback = parser.parse(
+            packageName = "hk.com.hsbc.hsbchkmobilebanking",
+            title = "現金回贈",
+            text = "您已收到 PayMe 增值現金回贈 HK$20.00",
+            treatTopUpAsTransfer = true
+        )
+        assertNotNull(topUpCashback)
+        assertEquals(TransactionEntity.TYPE_INCOME, topUpCashback!!.type)
+    }
 }

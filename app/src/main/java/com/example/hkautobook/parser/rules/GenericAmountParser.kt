@@ -58,8 +58,20 @@ object GenericAmountParser {
     )
 
     private val REPAYMENT_KEYWORDS = listOf(
-        "信用卡還款", "繳付信用卡", "繳交卡數", "卡數",
-        "credit card payment", "card repayment", "repayment"
+        "信用卡還款", "信用卡繳款", "信用卡繳費", "繳付信用卡", "繳交卡數", "清還卡數", "卡數",
+        "credit card payment", "card repayment", "repayment", "card payment received"
+    )
+
+    private val CREDIT_CARD_REPAYMENT_ZH_REGEX = Regex(
+        """(?:信用卡|卡戶口|卡賬戶|卡帳戶)[^\n]{0,28}(?:繳款|繳交款項|繳交|繳費|還款)|(?:繳款|繳交款項|還款)[^\n]{0,16}(?:信用卡|卡數)"""
+    )
+
+    private val CREDIT_CARD_REPAYMENT_EN_REGEX = Regex(
+        """(?i)(?:credit card|card account).{0,30}(?:payment received|received.{0,12}payment|repayment|paid off)|payment received.{0,24}credit card"""
+    )
+
+    private val REFUND_OR_CASHBACK_KEYWORDS = listOf(
+        "退款", "已退款", "回贈", "現金回贈", "refund", "refunded", "cashback"
     )
 
     private val TOPUP_KEYWORDS = listOf(
@@ -96,16 +108,30 @@ object GenericAmountParser {
     )
 
     /**
+     * 判斷是否屬信用卡還款（涵蓋付款方「繳交卡數／信用卡還款」及發卡方「信用卡已收到繳款／繳交款項」）。
+     * 若通知同時含「退款／回贈／cashback」，則交回 INCOME 判斷以免誤傷。
+     */
+    fun isCreditCardRepaymentText(text: String): Boolean {
+        val lower = text.lowercase(Locale.ENGLISH)
+        if (REFUND_OR_CASHBACK_KEYWORDS.any { lower.contains(it) }) {
+            return false
+        }
+        return REPAYMENT_KEYWORDS.any { lower.contains(it.lowercase(Locale.ENGLISH)) } ||
+            CREDIT_CARD_REPAYMENT_ZH_REGEX.containsMatchIn(lower) ||
+            CREDIT_CARD_REPAYMENT_EN_REGEX.containsMatchIn(lower)
+    }
+
+    /**
      * 方案 A（白名單制）：
      * 1. 信用卡還款一律視為 TRANSFER。
      * 2. 只有當通知含增值字眼，且非電訊／SIM 卡，並屬於八達通 AAVS／電子錢包（文字或來源 App），
      *    先會歸類為 TRANSFER（避免 double count）；其他商戶（如 SoSIM、會籍／咖啡卡）正常計入支出。
      */
     fun isTransferText(text: String, packageName: String = ""): Boolean {
-        val lower = text.lowercase(Locale.ENGLISH)
-        if (REPAYMENT_KEYWORDS.any { lower.contains(it.lowercase(Locale.ENGLISH)) }) {
+        if (isCreditCardRepaymentText(text)) {
             return true
         }
+        val lower = text.lowercase(Locale.ENGLISH)
         if (TOPUP_KEYWORDS.none { lower.contains(it.lowercase(Locale.ENGLISH)) }) {
             return false
         }
