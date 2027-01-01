@@ -45,7 +45,7 @@ object GenericAmountParser {
 
     private val INCOME_KEYWORDS = listOf(
         "退款", "已退款", "退回", "已收到", "收到", "存入", "已存入",
-        "已收款", "收款成功", "已收妥", "收妥", "轉入", "入帳", "入賬",
+        "已收款", "收款成功", "已收妥", "收妥", "轉入",
         "已誌入", "誌入", "匯入", "出糧", "支薪", "薪金", "回贈",
         "向您轉賬", "向您轉帳", "向你轉賬", "向你轉帳",
         "向您支付", "向你支付", "向您付款", "向你付款", "向您過數", "向你過數",
@@ -56,6 +56,9 @@ object GenericAmountParser {
         "deposit", "deposited", "cashback", "salary", "payroll", "incoming",
         "paid you", "sent you", "transferred to you", "transferred you"
     )
+
+    // 避免「登入賬戶 / 進入帳戶 / 輸入帳號 / 載入帳戶」誤命中「入帳 / 入賬」
+    val CREDIT_IN_ZH_REGEX = Regex("""(?<![登進輸錄載加插嵌寫])入[帳賬]""")
 
     private val REPAYMENT_KEYWORDS = listOf(
         "信用卡還款", "信用卡繳款", "信用卡繳費", "繳付信用卡", "繳交卡數", "清還卡數", "卡數",
@@ -213,7 +216,9 @@ object GenericAmountParser {
     fun detectType(text: String): String {
         val lower = text.lowercase(Locale.ENGLISH)
         // 先判斷收入/退款關鍵字，避免「退款交易成功」被誤判為支出
-        if (INCOME_KEYWORDS.any { keyword -> lower.contains(keyword.lowercase(Locale.ENGLISH)) }) {
+        val hasIncomeKeyword = INCOME_KEYWORDS.any { keyword -> lower.contains(keyword.lowercase(Locale.ENGLISH)) } ||
+            CREDIT_IN_ZH_REGEX.containsMatchIn(lower)
+        if (hasIncomeKeyword) {
             // 特殊排除：「未能收到」或「付款成功，收到商戶確認」之類的交易
             if (lower.contains("交易成功") && (lower.contains("消費") || lower.contains("付款") || lower.contains("支付") || lower.contains("扣帳"))) {
                 return TransactionEntity.TYPE_EXPENSE

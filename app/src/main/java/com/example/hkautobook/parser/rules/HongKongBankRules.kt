@@ -84,7 +84,7 @@ object HongKongBankRules {
     private val TRANSACTION_HINT_KEYWORDS = listOf(
         "消費", "消费", "付款", "扣帳", "扣賬", "已支付", "支付", "轉出", "轉入",
         "轉帳", "轉賬", "自動轉帳", "自動轉賬", "轉數快", "增值", "交易", "授權", "簽賬", "簽帳",
-        "退款", "退回", "存入", "收到", "收款", "已收妥", "收妥", "過數", "入帳", "入賬",
+        "退款", "退回", "存入", "收到", "收款", "已收妥", "收妥", "過數",
         "誌入", "誌帳", "誌賬", "匯入", "出糧", "支薪", "薪金", "繳費", "繳款", "繳交",
         "paid", "payment", "purchase", "spent", "charged", "refund", "received",
         "transfer", "debited", "credited", "credit", "top-up", "top up", "transaction",
@@ -132,7 +132,8 @@ object HongKongBankRules {
         if (isCancelled && !isRefund) {
             return RawNotificationEntity.REASON_FAILED_TX
         }
-        val hasTransactionHint = TRANSACTION_HINT_KEYWORDS.any { combined.contains(it.lowercase()) }
+        val hasTransactionHint = TRANSACTION_HINT_KEYWORDS.any { combined.contains(it.lowercase()) } ||
+            GenericAmountParser.CREDIT_IN_ZH_REGEX.containsMatchIn(combined)
         if (requireTransactionHint) {
             return if (!hasTransactionHint) RawNotificationEntity.REASON_NO_TX_HINT else null
         }
@@ -162,7 +163,9 @@ object HongKongBankRules {
         val combined = "$title $text".trim().lowercase()
         if (combined.isBlank()) return false
         if (LOG_CURRENCY_OR_AMOUNT_REGEX.containsMatchIn(combined)) return true
-        if (TRANSACTION_HINT_KEYWORDS.any { combined.contains(it.lowercase()) }) return true
+        if (TRANSACTION_HINT_KEYWORDS.any { combined.contains(it.lowercase()) } ||
+            GenericAmountParser.CREDIT_IN_ZH_REGEX.containsMatchIn(combined)
+        ) return true
         if (FAILED_TRANSACTION_KEYWORDS.any { combined.contains(it.lowercase()) } ||
             FAILED_ZH_REGEX.containsMatchIn(combined)
         ) return true

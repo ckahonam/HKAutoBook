@@ -542,4 +542,35 @@ class HongKongBankRulesTest {
         assertNotNull(topUpCashback)
         assertEquals(TransactionEntity.TYPE_INCOME, topUpCashback!!.type)
     }
+
+    @Test
+    fun `sosim top-up confirmation SMS parses as EXPENSE and not INCOME or TRANSFER`() {
+        val outcome = parser.parseWithReason(
+            packageName = "com.google.android.apps.messaging",
+            title = "#SoSIM",
+            text = "[SoSIM確認] 你已成功增值。 \n儲值卡號碼：67533434\n增值金額 : \$41.0\n最新儲值卡/號碼到期日：17/05/2027 09:31 (香港時間)\n\n**注意** 如你的現有服務組合已到期，請登入賬戶並選購組合以繼續使用服務。\n查詢有效組合： sosimhk.com/dash/tc",
+            treatTopUpAsTransfer = true
+        )
+        assertTrue("Expected Success but got $outcome", outcome is com.example.hkautobook.parser.ParseOutcome.Success)
+        val tx = (outcome as com.example.hkautobook.parser.ParseOutcome.Success).transaction
+        assertEquals(41.0, tx.amount, 0.001)
+        assertEquals("HKD", tx.currency)
+        assertEquals(TransactionEntity.TYPE_EXPENSE, tx.type)
+
+        val realCredit = parser.parse(
+            packageName = "hk.com.hsbc.hsbchkmobilebanking",
+            title = "入賬通知",
+            text = "HKD 500.00 已成功入賬"
+        )
+        assertNotNull(realCredit)
+        assertEquals(TransactionEntity.TYPE_INCOME, realCredit!!.type)
+
+        val loginFooterPurchase = parser.parse(
+            packageName = "hk.com.hsbc.hsbchkmobilebanking",
+            title = "消費提示",
+            text = "您已消費 HK$99.00，詳情請登入賬戶查閱。"
+        )
+        assertNotNull(loginFooterPurchase)
+        assertEquals(TransactionEntity.TYPE_EXPENSE, loginFooterPurchase!!.type)
+    }
 }
